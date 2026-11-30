@@ -323,6 +323,15 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-408 — 2026-11-30 — Checagem final do fechamento de 01/12 + WhatsApp do Guilherme
+
+- Robô ok (120 rodadas/2 h). Pelo conector: Botanika R$ 12.602,93 sacável + até R$ 27.863,15 a liberar; VermeFree
+  R$ 10.769,20 + até R$ 4.558,30; Revita ninguém no mínimo. 4 saques da Botanika ainda em análise (Julia, Karynne,
+  Giovanna, Israel); travas reais: Ruy, Anna Machado, Ludmilla (termo), Nathalia (acesso); VF Osvaldo, Thays, Renato
+  (acesso). Mensagens por equipe entregues.
+- D-FINALERT no ar (PR #348). Telefone do Guilherme (31996242928) na conta "Financeiro" (Pagamento Botanika), por
+  SQL com AuditLog `staff.phone`. WhatsApp hoje: Financeiro, Fátima e Lorena; os demais só e-mail.
+
 ### CP-407 — 2026-11-30 — Avisos do financeiro na hora e resumo do dia (D-FINALERT)
 
 - Pedido do Guilherme (grupo da Botanika): ser avisado das ações do financeiro sem abrir as telas. Decisão do
