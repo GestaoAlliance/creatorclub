@@ -89,7 +89,7 @@ function Timeline({ events, creatorId, canEdit }: { events: TimelineEvent[]; cre
  * e ainda não entrou / convite enviado e não aberto / convite vencido / sem acesso). Principal: senha provisória
  * (D-ACCESSDIRECT, funciona na hora); o convite por link fica como opção.
  */
-function AccessCard({ p }: { p: Profile }) {
+function AccessCard({ p, joinLinks = [] }: { p: Profile; joinLinks?: { name: string; url: string }[] }) {
   const now = Date.now();
   const inv = p.invites.find((i) => !i.revokedAt && !i.acceptedAt) ?? null;
   const open = inv && new Date(inv.expiresAt).getTime() > now;
@@ -119,13 +119,33 @@ function AccessCard({ p }: { p: Profile }) {
             )}
           </>
         ) : null}
+        {/* D-JOINBRAND: ela entra com o login dela e o cadastro da outra marca abre já preenchido (o contrato sai na aprovação). */}
+        {p.canEdit && joinLinks.length > 0 && (
+          <details>
+            <summary className="cursor-pointer text-sm text-stone-500 hover:underline">Convidar para outra marca</summary>
+            <div className="mt-2 flex flex-col gap-2 text-sm">
+              {!p.userId && <p className={ui.hint}>Primeiro ela precisa ter acesso ao portal (convite acima). Com o acesso, o link abaixo abre o cadastro da outra marca já preenchido.</p>}
+              {joinLinks.map((l) => {
+                const msg = `Oi, ${p.contact.name.trim().split(/\s+/)[0]}! Para divulgar também a ${l.name}, entre com o seu login do Creator Club por este link: ${l.url} Seus dados já vão preenchidos; é só escolher o seu cupom e enviar. Depois a equipe aprova e o contrato da ${l.name} chega para você assinar 💜`;
+                const chat = whatsappChatUrl(p.contact.phone);
+                return (
+                  <div key={l.url} className="flex flex-col gap-1 rounded-2xl bg-white/50 p-3 dark:bg-white/5">
+                    <span className="font-medium">{l.name}</span>
+                    <span className="break-all text-xs text-stone-500">{l.url}</span>
+                    {chat && <a href={`${chat}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer" className={`${ui.link} text-xs`}>Mandar no WhatsApp dela</a>}
+                  </div>
+                );
+              })}
+            </div>
+          </details>
+        )}
       </Card>
     </div>
   );
 }
 
 /** Ficha da creator (E4.4) no visual do sistema (D-DESIGNALL). Só exibe; os dados vêm da página. */
-export function CreatorProfileView({ p, st, terms, contract, requestId, numbers, timeline, linkBase, mes, ret = null, period = null, initialTab, tagSuggestions = [], posts = [], postCampaigns = [], today = "", ig = null, origin = null, insights = null, termination = null, withdrawBlock = null }: { withdrawBlock?: WithdrawBlock | null; termination?: TerminationInfo | null; insights?: CreatorInsights | null; origin?: { origin: Origin; hunters: { id: string; name: string }[] } | null; ig?: Parameters<typeof InstagramCard>[0]["ig"] | null; posts?: PostWithSales[]; postCampaigns?: { id: string; name: string }[]; today?: string; tagSuggestions?: string[]; mes?: string | undefined; ret?: CreatorReturn | null; period?: FilePeriod | null; initialTab?: string | undefined; p: Profile; st: Statement | null; terms: Terms; contract: ContractSig; requestId: string; numbers: Numbers | null; timeline: TimelineEvent[]; linkBase: string }) {
+export function CreatorProfileView({ p, st, terms, contract, requestId, numbers, timeline, linkBase, mes, ret = null, period = null, initialTab, tagSuggestions = [], posts = [], postCampaigns = [], today = "", ig = null, origin = null, insights = null, termination = null, withdrawBlock = null, joinLinks = [] }: { joinLinks?: { name: string; url: string }[]; withdrawBlock?: WithdrawBlock | null; termination?: TerminationInfo | null; insights?: CreatorInsights | null; origin?: { origin: Origin; hunters: { id: string; name: string }[] } | null; ig?: Parameters<typeof InstagramCard>[0]["ig"] | null; posts?: PostWithSales[]; postCampaigns?: { id: string; name: string }[]; today?: string; tagSuggestions?: string[]; mes?: string | undefined; ret?: CreatorReturn | null; period?: FilePeriod | null; initialTab?: string | undefined; p: Profile; st: Statement | null; terms: Terms; contract: ContractSig; requestId: string; numbers: Numbers | null; timeline: TimelineEvent[]; linkBase: string }) {
   // Só UGC (D-UGCPORTAL): sem comissão nem saque, então saldo, taxa, extrato, ajustes, termo e conferência somem.
   const ugcOnly = isUgcOnly(p.categories);
   const mainCoupon = p.coupons.find((x) => !x.until && x.kind === "CREATOR") ?? p.coupons.find((x) => !x.until) ?? null;
@@ -226,7 +246,7 @@ export function CreatorProfileView({ p, st, terms, contract, requestId, numbers,
             label: "Resumo",
             content: (
               <>
-      <AccessCard p={p} />
+      <AccessCard p={p} joinLinks={joinLinks} />
       {st && !ugcOnly && (
         <Card title="Saldo" icon={<Receipt className="size-4" />} help="fi-saldo">
           {openingPending && (

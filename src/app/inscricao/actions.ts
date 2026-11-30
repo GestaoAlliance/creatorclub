@@ -53,6 +53,8 @@ export async function signupAction(prev: SignupState, form: FormData): Promise<S
     ["welcome", String(form.get("welcome") ?? "")],
   ]);
   const password = String(form.get("password") ?? "");
+  // D-JOINBRAND: logada na própria conta de outra marca, entra sem digitar a senha (a conta é conferida no servidor).
+  const session = form.get("join") === "1" ? (await (await supabaseServer()).auth.getClaims()).data?.claims?.sub : null;
   let email: string | null;
   try {
     const r = await submitSignup(
@@ -64,6 +66,7 @@ export async function signupAction(prev: SignupState, form: FormData): Promise<S
         honeypot: String(form.get("site") ?? ""),
         hunterCode: String(form.get("h") ?? "") || null,
         campaignTag: String(form.get("origem") ?? "") || null,
+        sessionUserId: typeof session === "string" ? session : null,
         ip: (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
       },
       supabaseSignupAuth,

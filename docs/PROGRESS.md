@@ -323,6 +323,40 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-410 — 2026-11-30 — Creator de uma marca entra em outra sem refazer o cadastro (D-JOINBRAND)
+
+- Regra do responsável: para entrar em outra marca a creator faz o formulário da marca nova (o contrato dela sai na
+  aprovação). Agora, logada, o cadastro `/inscricao/[marca]` abre já preenchido com a conta (`joinPrefill`), sem pedir
+  senha (`submitSignup` aceita a sessão da própria conta; outra sessão continua exigindo a senha), com os dados num
+  resumo ("Corrigir meus dados") e aberto só o que é da marca: como recebe, envio inicial e cupom. Já é da marca:
+  mostra o link do portal.
+- Portal (Início): "Quer divulgar outra marca da Alliance?" com as marcas que faltam. Ficha (Acesso ao portal):
+  "Convidar para outra marca" com o link `/entrar?next=/inscricao/<marca>` e a mensagem pronta do WhatsApp.
+- Candidatas: "Já é creator da X" (só o nome da marca). A aprovação segue D-MULTIBRAND (cupom, contrato e números
+  próprios na marca nova).
+- Teste em `test/integration/signup.test.ts`. Caso que motivou: Damaris Mendes (Revita) vai divulgar a Botanika.
+
+### CP-409 — 2026-11-30 — Cupom NUTRIMICHELLE (Botanika) reativado como promoção
+
+- Criado direto na Shopify em 17/10 (15%) com fim em 31/10, nunca usado e fora do Creator Club. A nutricionista Michelle
+  Duarte não quer comissão: só desconto para os pacientes. Decisão do responsável: na Shopify, sem data de fim e
+  `combinesWith` tudo `true` (regra dos cupons); no Creator Club, cadastrado como PROMO (AuditLog `coupon.classified`,
+  ator Pedro). O cadastro dela como creator fica como está.
+- Cupons da VermeFree sem classificação (11) levantados para a Pamela; nada classificado por nós.
+- Correção no mesmo dia (responsável): as vendas do NUTRIMICHELLE contam para a Michelle (produtos pela tabela), só
+  sem comissão. Cupom passou para CREATOR com a Michelle de dona (desde 17/10) e taxa de 0% confirmada (desde 16/10):
+  a venda é atribuída e entra nas vendas do mês; comissão 0 não lança nada no extrato. AuditLog `coupon.classified` e
+  `creator.rate`.
+
+### CP-408 — 2026-11-30 — Checagem final do fechamento de 01/12 + WhatsApp do Guilherme
+
+- Robô ok (120 rodadas/2 h). Pelo conector: Botanika R$ 12.602,93 sacável + até R$ 27.863,15 a liberar; VermeFree
+  R$ 10.769,20 + até R$ 4.558,30; Revita ninguém no mínimo. 4 saques da Botanika ainda em análise (Julia, Karynne,
+  Giovanna, Israel); travas reais: Ruy, Anna Machado, Ludmilla (termo), Nathalia (acesso); VF Osvaldo, Thays, Renato
+  (acesso). Mensagens por equipe entregues.
+- D-FINALERT no ar (PR #348). Telefone do Guilherme (31996242928) na conta "Financeiro" (Pagamento Botanika), por
+  SQL com AuditLog `staff.phone`. WhatsApp hoje: Financeiro, Fátima e Lorena; os demais só e-mail.
+
 ### CP-407 — 2026-11-30 — Avisos do financeiro na hora e resumo do dia (D-FINALERT)
 
 - Pedido do Guilherme (grupo da Botanika): ser avisado das ações do financeiro sem abrir as telas. Decisão do

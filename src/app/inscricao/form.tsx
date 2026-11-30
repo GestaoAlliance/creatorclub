@@ -78,14 +78,18 @@ type ZipLookup = "idle" | "loading" | "found" | "notfound" | "error";
  * Cadastro de creator de uma marca (D-SIGNUPACCOUNT): uma página, no modelo da referência do responsável. Endereço com
  * CEP primeiro (D-SIGNUPADDR), cupom conferido na hora (D-SIGNUPACCOUNT) e a senha do login no fim.
  */
-export function SignupForm({ hunterCode, campaign = null, brand }: { hunterCode: string | null; campaign?: string | null; brand: SignupBrand }) {
+/** D-JOINBRAND: dados que já vêm da conta (ficam num resumo; "Corrigir meus dados" abre os campos). */
+const ACCOUNT_KEYS = ["fullName", "cpf", "birthDate", "email", "phone", "instagram", "tiktok", "tiktokShop", "youtube", "kwai", "mediaKitUrl", "addrZip", "addrStreet", "addrNumber", "addrComplement", "addrDistrict", "addrCity", "addrState"] as const;
+
+export function SignupForm({ hunterCode, campaign = null, brand, join = null }: { hunterCode: string | null; campaign?: string | null; brand: SignupBrand; join?: { otherBrands: string[]; values: Record<string, string> } | null }) {
   const [state, action, pending] = useActionState(signupAction, { n: 0 } as SignupState);
   // D-SIGNUPINVALID: campo obrigatório vazio ganha aviso em vermelho na própria página (no iPhone, o aviso do navegador
   // não aparece em escolhas como "Vai receber como" e o botão parecia não fazer nada).
   const [missing, setMissing] = useState<Record<string, string>>({});
   const errors: Record<string, string> = { ...(state.errors ?? {}), ...missing };
   const lastInvalid = useRef(0);
-  const [v, setV] = useState<Record<string, string>>(() => state.values ?? {});
+  const [v, setV] = useState<Record<string, string>>(() => state.values ?? join?.values ?? {});
+  const [editData, setEditData] = useState(false);
   const [zip, setZip] = useState<ZipLookup>("idle");
   const [coupon, setCoupon] = useState<CouponCheck | null>(null);
   const [password, setPassword] = useState("");
@@ -217,6 +221,8 @@ export function SignupForm({ hunterCode, campaign = null, brand }: { hunterCode:
   const couponBlocked = coupon !== null && coupon.code === couponCode && coupon.state !== "ok";
   const sec = (id: string) => SIGNUP_SECTIONS.find((s) => s.id === id)!;
 
+  // D-JOINBRAND: os dados da conta ficam fechados, a não ser que ela queira corrigir ou que o envio aponte erro neles.
+  const dataOpen = !join || editData || ACCOUNT_KEYS.some((k) => errors[k]) || Boolean(errors.niches);
   if (state.existing === "request") return <AccessRequest values={state.values ?? {}} />;
   if (state.joined) return <OtherBrandJoined values={state.values ?? {}} brandName={brand.name} hasLogin={state.joined === "login"} />;
 
@@ -225,6 +231,22 @@ export function SignupForm({ hunterCode, campaign = null, brand }: { hunterCode:
       <input type="hidden" name="marca" value={brand.slug} />
       {hunterCode && <input type="hidden" name="h" value={hunterCode} />}
       {campaign && <input type="hidden" name="origem" value={campaign} />}
+      {join && <input type="hidden" name="join" value="1" />}
+      {join && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--b)_35%,transparent)] bg-[color-mix(in_srgb,var(--b)_6%,transparent)] p-4 text-sm">
+          <p className="font-semibold">Você já é creator da {join.otherBrands.join(" e ")} 💜</p>
+          <p className="text-stone-600 dark:text-stone-300">Seus dados já estão aqui. Escolha só o que é da {brand.name} (como recebe, o envio inicial e o seu cupom) e envie: a equipe analisa e o contrato da {brand.name} chega para você assinar.</p>
+          {!dataOpen && (
+            <div className="flex flex-col gap-1 rounded-xl bg-white/70 p-3 text-xs text-stone-600 dark:bg-white/5 dark:text-stone-300">
+              <p><span className="font-medium text-stone-900 dark:text-stone-100">{v.fullName}</span> · {v.email} · {v.phone}{v.instagram ? ` · @${v.instagram}` : ""}</p>
+              <p>{[v.addrStreet && `${v.addrStreet}, ${v.addrNumber}`, v.addrCity && `${v.addrCity}/${v.addrState}`, v.addrZip].filter(Boolean).join(" · ") || "Endereço não informado"}</p>
+              <button type="button" onClick={() => setEditData(true)} className="mt-1 self-start font-semibold text-[var(--b)] hover:underline">Corrigir meus dados</button>
+              {ACCOUNT_KEYS.map((k) => <input key={k} type="hidden" name={k} value={v[k] ?? ""} />)}
+              {(v.niches ?? "").split("|").filter(Boolean).map((n) => <input key={n} type="hidden" name="niches" value={n} />)}
+            </div>
+          )}
+        </div>
+      )}
       {/* Campo que só robô preenche (fica fora da tela). */}
       <div aria-hidden className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
         <label>
@@ -234,8 +256,8 @@ export function SignupForm({ hunterCode, campaign = null, brand }: { hunterCode:
       </div>
 
       <Block title={sec("dados").title}>
-        <Field label={q("fullName").label} error={errors.fullName}>{text("fullName", { required: true, autoComplete: "name" })}</Field>
-        <Field label={q("cpf").label} error={errors.cpf} className="sm:max-w-[calc(50%-0.5rem)]">{text("cpf", { required: true, inputMode: "numeric", autoComplete: "off" })}</Field>
+        {dataOpen && <Field label={q("fullName").label} error={errors.fullName}>{text("fullName", { required: true, autoComplete: "name" })}</Field>}
+        {dataOpen && <Field label={q("cpf").label} error={errors.cpf} className="sm:max-w-[calc(50%-0.5rem)]">{text("cpf", { required: true, inputMode: "numeric", autoComplete: "off" })}</Field>}
         {chips("payoutAs")}
         {/* D-WELCOMECHOICE: envio inicial, só nas marcas que configuraram as duas opções (o contrato segue a escolha). */}
         {brand.welcome && (
@@ -267,11 +289,14 @@ export function SignupForm({ hunterCode, campaign = null, brand }: { hunterCode:
             </select>
           </Field>
         )}
-        <Field label={q("birthDate").label} hint="Para a equipe comemorar com você." error={errors.birthDate} className="sm:max-w-[calc(50%-0.5rem)]">
-          {text("birthDate", { type: "date", autoComplete: "bday", required: true })}
-        </Field>
+        {dataOpen && (
+          <Field label={q("birthDate").label} hint="Para a equipe comemorar com você." error={errors.birthDate} className="sm:max-w-[calc(50%-0.5rem)]">
+            {text("birthDate", { type: "date", autoComplete: "bday", required: true })}
+          </Field>
+        )}
       </Block>
 
+      {dataOpen && <>
       <Block title={sec("contato").title}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={q("email").label} hint={q("email").hint} error={errors.email}>{text("email", { type: "email", required: true, autoComplete: "username" })}</Field>
@@ -340,6 +365,8 @@ export function SignupForm({ hunterCode, campaign = null, brand }: { hunterCode:
         </Field>
       </Block>
 
+      </>}
+
       <Block title={sec("cupom").title} hint={sec("cupom").hint}>
         <Field
           label="Cupom"
@@ -365,7 +392,7 @@ export function SignupForm({ hunterCode, campaign = null, brand }: { hunterCode:
         </Field>
       </Block>
 
-      <Block title={sec("endereco").title} hint={sec("endereco").hint}>
+      {dataOpen && <Block title={sec("endereco").title} hint={sec("endereco").hint}>
         {cnpjAddr && (
           <p className="rounded-xl bg-stone-100 px-3.5 py-2.5 text-xs text-stone-600 dark:bg-white/5 dark:text-stone-300">
             {"legalName" in cnpjAddr
@@ -420,9 +447,9 @@ export function SignupForm({ hunterCode, campaign = null, brand }: { hunterCode:
             {addrLocked && <input type="hidden" name="addrState" value={v.addrState ?? ""} />}
           </Field>
         </div>
-      </Block>
+      </Block>}
 
-      <Block title="Senha">
+      {!join && <Block title="Senha">
         <Field
           label="Crie uma senha"
           className="sm:max-w-[calc(50%-0.5rem)]"
@@ -450,21 +477,21 @@ export function SignupForm({ hunterCode, campaign = null, brand }: { hunterCode:
             </button>
           </span>
         </Field>
-      </Block>
+      </Block>}
 
       <div className="flex flex-col gap-3 border-t border-stone-200 pt-6 dark:border-white/10">
         {errors._form && <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">{errors._form}</p>}
         {Object.keys(missing).length > 0 && <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">Falta preencher os campos marcados em vermelho.</p>}
         {state.errors && !errors._form && !Object.keys(missing).length && <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">Confira os campos marcados em vermelho.</p>}
         <button disabled={pending || couponBlocked} className="h-12 rounded-xl bg-[var(--b)] text-[15px] font-semibold text-white shadow-sm transition hover:opacity-90 active:scale-[0.99] disabled:opacity-40">
-          {pending ? "Criando conta…" : "Criar conta"}
+          {join ? (pending ? "Enviando…" : `Quero divulgar a ${brand.name}`) : pending ? "Criando conta…" : "Criar conta"}
         </button>
         {couponBlocked && <p className="text-center text-xs text-stone-500">Para criar a conta, escolha um cupom disponível.</p>}
-        <p className="text-center text-[11px] leading-relaxed text-stone-500">Ao criar a conta: {signupConsentText(brand.name)}</p>
-        <p className="text-center text-sm text-stone-600 dark:text-stone-400">
+        <p className="text-center text-[11px] leading-relaxed text-stone-500">{join ? "Ao enviar" : "Ao criar a conta"}: {signupConsentText(brand.name)}</p>
+        {!join && <p className="text-center text-sm text-stone-600 dark:text-stone-400">
           Já tem conta?{" "}
           <Link href="/entrar" className="font-semibold text-[var(--b)] hover:underline">Entrar</Link>
-        </p>
+        </p>}
       </div>
     </form>
   );
