@@ -323,6 +323,27 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-407 — 2026-11-30 — Avisos do financeiro na hora e resumo do dia (D-FINALERT)
+
+- Pedido do Guilherme (grupo da Botanika): ser avisado das ações do financeiro sem abrir as telas. Decisão do
+  responsável: na hora + resumo diário, WhatsApp e e-mail, para Pagamento e Gestão.
+- `runFinanceAlerts` (`src/lib/notifications/finance.ts`), no worker, das 9h às 20h: (1) cada saque pedido (a partir de
+  30/11) vai na hora para a Gestão e o Pagamento da marca, com o tipo (nota conferida / conferir à mão / recibo /
+  Alelo); (2) resumo do dia útil, uma vez por marca: para aprovar (todos), aprovados sem Pix com o prazo e Abertura com
+  saldo esperando (só Pagamento). WhatsApp pela instância da marca (hoje só Botanika) para quem tem telefone em Equipe;
+  e-mail para todos. `SummaryRun` evita repetir. Substitui D-WDREMIND (`withdrawals.ts` e o teste antigo saíram).
+- Textos em `src/domain/finance-alert.ts` e `financeAlertEmail`. Testes: `test/finance-alert.test.ts`,
+  `test/integration/finance-alerts.test.ts`.
+
+### CP-406 — 2026-11-27 — Produtos não escolhidos na Botanika: levantamento e limpeza
+
+- 51 creators com produto pendente: 31 ativas **sem acesso ao portal** (quase todas boas-vindas de outubro, nunca
+  entraram; só Nathalia de Jesus e Elaine Cunto venderam), 14 **com acesso** (efeito da pausa até 24/11; Leonardo
+  Simões com 4) e 11 **já desligadas** (desligamento manual, antes do encerramento pela ficha). Mensagem para o grupo
+  da Botanika entregue ao responsável.
+- As 11 desligadas: produtos pendentes expirados por SQL (AuditLog `kit.expired`, ator Pedro). Os 4 saques parados da
+  Botanika foram cobrados da Gestão; checagem final do fechamento agendada para 30/11 10h.
+
 ### CP-405 — 2026-11-26 — "Abro mão do restante" na escolha de produtos (D-KITWAIVE)
 
 - Portal → Pedidos: escolhendo menos do que ganhou (pelo menos 1), aparece "Quero só estes: abro mão de N (não fica

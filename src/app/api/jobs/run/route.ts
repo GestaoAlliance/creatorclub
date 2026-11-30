@@ -9,7 +9,7 @@ import { configuredWhatsApp, whatsappPendingNotices } from "@/lib/notifications/
 import { runWeeklySummaries } from "@/lib/notifications/weekly";
 import { runShippingAlerts } from "@/lib/notifications/shipping";
 import { remindReceipts } from "@/lib/shipments/reminders";
-import { runWithdrawalReminders } from "@/lib/notifications/withdrawals";
+import { runFinanceAlerts } from "@/lib/notifications/finance";
 import { jobHandlers } from "@/lib/jobs/handlers";
 import { runJobs } from "@/lib/jobs/queue";
 import { isAuthorizedBearer } from "@/lib/jobs/secret";
@@ -60,8 +60,8 @@ export async function POST(request: Request): Promise<Response> {
     const weekly = await runWeeklySummaries(prisma, whatsapp, siteOrigin());
     // D-SHIPALERT: envios novos (de hora em hora) e parados há 3 dias (9h) no WhatsApp de quem é Envio.
     const shipping = await runShippingAlerts(prisma, whatsapp, siteOrigin());
-    // D-WDREMIND: saques aprovados sem pagar (Pagamento, dias 13, 15 e atrasados) e pedidos sem aprovar (Gestão, dia 11).
-    const withdrawalReminders = await runWithdrawalReminders(prisma, whatsapp, siteOrigin());
+    // D-FINALERT (substitui D-WDREMIND): saque pedido na hora e resumo do dia para a Gestão e o Pagamento (WhatsApp e e-mail).
+    const withdrawalReminders = await runFinanceAlerts(prisma, { whatsapp, email: configuredSender(), origin: siteOrigin() });
     // D-OLIST: estoque baixo no Olist (Envio e Gestão, uma vez por dia).
     const stockAlerts = await runStockAlerts(prisma, whatsapp, siteOrigin());
     // D-CONTRACTREMIND: contrato sem assinar há 3 e há 7 dias (WhatsApp da marca para a creator, com o link).

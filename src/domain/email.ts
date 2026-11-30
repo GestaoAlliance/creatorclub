@@ -152,3 +152,18 @@ export function financeNfEmail(input: { brandName: string; creatorName: string; 
     text: [`Nova nota fiscal · ${input.brandName}`, "", "Uma creator enviou a nota fiscal do saque. O PDF está anexo.", "", ...lines, "", `Abrir Saques: ${input.link}`].join("\n"),
   };
 }
+
+/** D-FINALERT: aviso do financeiro por e-mail (o mesmo texto do WhatsApp, sem o negrito). */
+export function financeAlertEmail(input: { brandName: string; name: string; title: string; body: string; link: string }): EmailContent {
+  const plain = input.body.replace(/\*/g, "");
+  return {
+    subject: `${input.title} · Creator Club`,
+    html: layout({
+      title: escapeHtml(input.title),
+      paragraphs: [`Oi, ${escapeHtml(firstName(input.name))}!`, ...plain.split("\n\n").map((p) => escapeHtml(p).replace(/\n/g, "<br>"))],
+      button: { label: "Abrir Pagamentos", href: input.link },
+      footer: [`Aviso automático do Creator Club ${escapeHtml(input.brandName)} para quem aprova e paga os saques.`],
+    }),
+    text: [`Oi, ${firstName(input.name)}!`, "", input.title, "", plain, "", `Abrir Pagamentos: ${input.link}`].join("\n"),
+  };
+}
