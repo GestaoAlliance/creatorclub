@@ -330,6 +330,10 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
   `combinesWith` tudo `true` (regra dos cupons); no Creator Club, cadastrado como PROMO (AuditLog `coupon.classified`,
   ator Pedro). O cadastro dela como creator fica como está.
 - Cupons da VermeFree sem classificação (11) levantados para a Pamela; nada classificado por nós.
+- Correção no mesmo dia (responsável): as vendas do NUTRIMICHELLE contam para a Michelle (produtos pela tabela), só
+  sem comissão. Cupom passou para CREATOR com a Michelle de dona (desde 17/10) e taxa de 0% confirmada (desde 16/10):
+  a venda é atribuída e entra nas vendas do mês; comissão 0 não lança nada no extrato. AuditLog `coupon.classified` e
+  `creator.rate`.
 
 ### CP-408 — 2026-11-30 — Checagem final do fechamento de 01/12 + WhatsApp do Guilherme
 
