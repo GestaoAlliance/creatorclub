@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { terminationView } from "@/lib/creators/termination";
 import { withdrawBlocks } from "@/lib/payouts/withdraw-blocks";
+import { signupBrands } from "@/app/inscricao/hero";
 import { randomUUID } from "node:crypto";
 import { currentActor } from "@/lib/auth/current";
 import { creatorStatement, StatementError } from "@/lib/commission/statement";
@@ -95,9 +96,12 @@ export default async function CreatorPage({ params, searchParams }: { params: Pr
   // Link rastreado que ela divulga (D-LINK), com o domínio desta requisição (o mesmo do portal).
   const h = await headers();
   const linkBase = `${publicOrigin(h)}/r/${own.slug}/`;
+  // D-JOINBRAND: marcas em que ela ainda não está (link para entrar e abrir o cadastro já preenchido).
+  const inBrands = new Set((await db().creator.findMany({ where: { accountId: p.accountId }, select: { brand: { select: { slug: true } } } })).map((c) => c.brand.slug));
+  const joinLinks = p.canEdit ? (await signupBrands()).filter((b) => !inBrands.has(b.slug)).map((b) => ({ name: b.name, url: `${publicOrigin(h)}/entrar?next=${encodeURIComponent(`/inscricao/${b.slug}`)}` })) : [];
   return (
     <GlassLight className="dash flex flex-col gap-6">
-      <CreatorProfileView p={p} st={st} terms={terms} contract={contract} requestId={randomUUID()} numbers={numbers} timeline={timeline} linkBase={linkBase} mes={mes} ret={ret} tagSuggestions={tags.map((t) => t.name)} posts={posts} postCampaigns={postCampaigns} ig={ig} origin={origin} insights={insights} termination={termination} withdrawBlock={withdrawBlock} today={dayKey(new Date())}
+      <CreatorProfileView p={p} st={st} terms={terms} contract={contract} requestId={randomUUID()} numbers={numbers} timeline={timeline} linkBase={linkBase} mes={mes} ret={ret} tagSuggestions={tags.map((t) => t.name)} posts={posts} postCampaigns={postCampaigns} ig={ig} origin={origin} insights={insights} termination={termination} withdrawBlock={withdrawBlock} joinLinks={joinLinks} today={dayKey(new Date())}
         period={{ key: period.key ?? "", today: dayKey(new Date(), own.timezone), sales: periodSales, orders: sales ? { total: sales.total, rows: sales.rows.map((o) => ({ ...o, createdAt: o.createdAt.toISOString(), paidAt: o.paidAt ? o.paidAt.toISOString() : null })) } : null }}
         initialTab={sp.aba === "vendas" ? "vendas" : undefined} />
     </GlassLight>

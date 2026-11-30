@@ -239,6 +239,11 @@ export async function listApplications(prisma: PrismaClient, actor: Actor | null
   const hunters = [...new Map(rows.filter((r) => r.hunterLink).map((r) => [r.hunterLink!.code, r.hunterLink!.user.name])).entries()]
     .map(([code, name]) => ({ code, name }))
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  // D-JOINBRAND: candidata que já é creator de outra marca (mesma conta): só o nome da marca, nada dos números dela.
+  const accIds = [...new Set(rows.flatMap((r) => (r.accountId ? [r.accountId] : [])))];
+  const inOther = new Map<string, string[]>();
+  for (const c of accIds.length ? await prisma.creator.findMany({ where: { accountId: { in: accIds }, status: { not: "DEACTIVATED" } }, select: { accountId: true, brandId: true, brand: { select: { name: true } } } }) : [])
+    inOther.set(c.accountId, [...(inOther.get(c.accountId) ?? []), `${c.brandId}|${c.brand.name}`]);
   const mapped = rows.map((r) => {
       const fiscal = can(actor.grants, "personal.fiscal", r.brandId);
       const address = can(actor.grants, "personal.address", r.brandId);
@@ -261,6 +266,8 @@ export async function listApplications(prisma: PrismaClient, actor: Actor | null
         tiktok: r.tiktok,
         /** D-SIGNUPACCOUNT: criou a conta com senha no cadastro (aprovar não gera convite). */
         hasLogin: r.accountId !== null,
+        /** D-JOINBRAND: marcas em que ela já é creator (fora esta). */
+        alreadyIn: (r.accountId ? (inOther.get(r.accountId) ?? []) : []).filter((x) => !x.startsWith(`${r.brandId}|`)).map((x) => x.split("|")[1]!),
         followers: r.followers,
         niche: r.niche,
         kindAnswer: r.kindAnswer,

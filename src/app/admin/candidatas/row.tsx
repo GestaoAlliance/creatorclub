@@ -18,6 +18,11 @@ const compact = (n: number | null, raw: string | null) =>
 function ApplicationDetail({ a, status, templates }: { a: Row; status: ApplicationFilter; templates: readonly TemplateOption[] }) {
   return (
     <>
+      {a.alreadyIn.length > 0 && (
+        <p className="rounded-2xl border border-sky-300/60 bg-sky-50/80 px-4 py-3 text-sm text-sky-900 dark:bg-sky-950/30 dark:text-sky-200">
+          <strong>Já é creator da {a.alreadyIn.join(" e ")}</strong> (mesma conta e mesmo login). Aprovando, ela ganha cupom, contrato e números próprios nesta marca.
+        </p>
+      )}
       {a.duplicates.length > 0 && (
         <div className="rounded-2xl border border-red-300/60 bg-red-50/80 px-4 py-3 text-sm text-red-900 dark:bg-red-950/30 dark:text-red-200">
           <p className="font-medium">Pode ser a mesma pessoa de:</p>

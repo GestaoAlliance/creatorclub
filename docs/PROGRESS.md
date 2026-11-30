@@ -323,6 +323,19 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-410 — 2026-11-30 — Creator de uma marca entra em outra sem refazer o cadastro (D-JOINBRAND)
+
+- Regra do responsável: para entrar em outra marca a creator faz o formulário da marca nova (o contrato dela sai na
+  aprovação). Agora, logada, o cadastro `/inscricao/[marca]` abre já preenchido com a conta (`joinPrefill`), sem pedir
+  senha (`submitSignup` aceita a sessão da própria conta; outra sessão continua exigindo a senha), com os dados num
+  resumo ("Corrigir meus dados") e aberto só o que é da marca: como recebe, envio inicial e cupom. Já é da marca:
+  mostra o link do portal.
+- Portal (Início): "Quer divulgar outra marca da Alliance?" com as marcas que faltam. Ficha (Acesso ao portal):
+  "Convidar para outra marca" com o link `/entrar?next=/inscricao/<marca>` e a mensagem pronta do WhatsApp.
+- Candidatas: "Já é creator da X" (só o nome da marca). A aprovação segue D-MULTIBRAND (cupom, contrato e números
+  próprios na marca nova).
+- Teste em `test/integration/signup.test.ts`. Caso que motivou: Damaris Mendes (Revita) vai divulgar a Botanika.
+
 ### CP-409 — 2026-11-30 — Cupom NUTRIMICHELLE (Botanika) reativado como promoção
 
 - Criado direto na Shopify em 17/10 (15%) com fim em 31/10, nunca usado e fora do Creator Club. A nutricionista Michelle

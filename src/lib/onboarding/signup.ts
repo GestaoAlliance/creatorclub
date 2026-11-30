@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@/generated/prisma/client";
-import { cnpjAddressLine, heardFromValue, mustShipToCnpj, normalizeCampaignTag, normalizeHunterCode, sameShipAddress, signupBrandFor, signupConsentText, signupWelcomeLabels, validateSignup } from "@/domain";
+import { cnpjAddressLine, heardFromValue, PAYOUT_PF, PAYOUT_PJ, mustShipToCnpj, normalizeCampaignTag, normalizeHunterCode, sameShipAddress, signupBrandFor, signupConsentText, signupWelcomeLabels, validateSignup } from "@/domain";
 import { lookupCnpj, type CnpjLookup } from "@/lib/cnpj/lookup";
 import { passwordProblem } from "@/lib/auth/rules";
 import { hashIp } from "@/lib/links/tracked";
@@ -68,7 +68,7 @@ export async function signupWelcome(prisma: PrismaClient, brand: { slug: string;
 
 export async function submitSignup(
   prisma: PrismaClient,
-  input: { brandSlug: string; values: Record<string, string | undefined>; password: string; honeypot: string; hunterCode: string | null; ip: string | null; campaignTag?: string | null },
+  input: { brandSlug: string; values: Record<string, string | undefined>; password: string; honeypot: string; hunterCode: string | null; ip: string | null; campaignTag?: string | null; sessionUserId?: string | null },
   auth: SignupAuth,
   now = new Date(),
   cnpjLookup: CnpjLookup = lookupCnpj,
@@ -81,8 +81,9 @@ export async function submitSignup(
   const brandName = signupBrandFor(brand.slug) ?? brand.name;
   const checked = validateSignup(input.values);
   const errors: Record<string, string> = checked.ok ? {} : { ...checked.errors };
+  // D-JOINBRAND: quem entra logada na própria conta (outra marca) não digita senha; conferido mais abaixo.
   const badPassword = passwordProblem(input.password);
-  if (badPassword) errors.password = badPassword;
+  if (badPassword && !input.sessionUserId) errors.password = badPassword;
   // D-WELCOMECHOICE: marca com as duas opções do envio inicial pergunta qual ela quer.
   const welcomeOptions = await signupWelcome(prisma, brand);
   const welcome = welcomeOptions ? (input.values.welcome === "1" ? welcomeOptions.one : input.values.welcome === "2" ? welcomeOptions.two : null) : null;
@@ -117,7 +118,9 @@ export async function submitSignup(
       ? sameAccount
       : null;
   // Conta com login: só quem sabe a senha dela a leva para esta marca (senão qualquer um inscreveria a conta de outra).
-  if (joining?.userId && !(await auth.checkPassword(joining.userId, input.password)))
+  const bySession = Boolean(joining?.userId && input.sessionUserId && joining.userId === input.sessionUserId);
+  if (!joining && badPassword) return { ok: false, errors: { password: badPassword } };
+  if (joining?.userId && !bySession && !(await auth.checkPassword(joining.userId, input.password)))
     return { ok: false, errors: { password: "Para se inscrever com a conta que você já tem, use a mesma senha do seu login (ou toque em \"Esqueci a senha\" em Entrar)." } };
   // Já mandou esta inscrição (em análise): repetir o cadastro só mostra a mesma resposta.
   if (joining && (await prisma.creatorApplication.findFirst({ where: { brandId: brand.id, accountId: joining.id, status: "NEW" }, select: { id: true } })))
@@ -261,4 +264,55 @@ export async function requestPortalAccess(prisma: PrismaClient, values: Record<s
       }),
     ]);
   }
+}
+
+/**
+ * D-JOINBRAND (responsável, 2026-11-30): creator logada que abre o cadastro de outra marca. `member`: já é desta marca;
+ * `join`: os dados da conta para o formulário já vir preenchido (ela confere e escolhe só o que é da marca nova).
+ */
+export type JoinPrefill = { status: "member" } | { status: "join"; otherBrands: string[]; values: Record<string, string> } | null;
+
+export async function joinPrefill(prisma: PrismaClient, userId: string | null, brandSlug: string): Promise<JoinPrefill> {
+  if (!userId) return null;
+  const a = await prisma.creatorAccount.findUnique({
+    where: { userId },
+    select: {
+      name: true, email: true, phone: true, cpf: true, cnpj: true, motherName: true, taxRegime: true, birthDate: true, instagram: true, tiktok: true, tiktokShop: true,
+      youtube: true, kwai: true, niches: true, mediaKitUrl: true, addrZip: true, addrStreet: true, addrNumber: true, addrComplement: true, addrDistrict: true, addrCity: true, addrState: true,
+      creators: { select: { receivesAsIndividual: true, brand: { select: { slug: true, name: true } } } },
+    },
+  });
+  if (!a || a.creators.length === 0) return null;
+  if (a.creators.some((c) => c.brand.slug === brandSlug)) return { status: "member" };
+  const d = (s: string | null) => (s ?? "").replace(/\D/g, "");
+  const cpf = d(a.cpf);
+  const cnpj = d(a.cnpj);
+  const zip = d(a.addrZip);
+  const pj = a.creators.some((c) => !c.receivesAsIndividual) && cnpj.length === 14;
+  const values: Record<string, string> = {
+    fullName: a.name,
+    cpf: cpf.length === 11 ? `${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}` : (a.cpf ?? ""),
+    payoutAs: pj ? PAYOUT_PJ : PAYOUT_PF,
+    cnpj: cnpj.length === 14 ? `${cnpj.slice(0, 2)}.${cnpj.slice(2, 5)}.${cnpj.slice(5, 8)}/${cnpj.slice(8, 12)}-${cnpj.slice(12)}` : "",
+    motherName: a.motherName ?? "",
+    taxRegime: a.taxRegime ?? "",
+    birthDate: a.birthDate ? a.birthDate.toISOString().slice(0, 10) : "",
+    email: a.email,
+    phone: a.phone ?? "",
+    instagram: a.instagram ?? "",
+    tiktok: a.tiktok ?? "",
+    tiktokShop: a.tiktokShop === true ? "Sim" : a.tiktokShop === false ? "Não" : "",
+    youtube: a.youtube ?? "",
+    kwai: a.kwai ?? "",
+    niches: a.niches.join("|"),
+    mediaKitUrl: a.mediaKitUrl ?? "",
+    addrZip: zip.length === 8 ? `${zip.slice(0, 5)}-${zip.slice(5)}` : "",
+    addrStreet: a.addrStreet ?? "",
+    addrNumber: a.addrNumber ?? "",
+    addrComplement: a.addrComplement ?? "",
+    addrDistrict: a.addrDistrict ?? "",
+    addrCity: a.addrCity ?? "",
+    addrState: a.addrState ?? "",
+  };
+  return { status: "join", otherBrands: [...new Set(a.creators.map((c) => c.brand.name))], values };
 }

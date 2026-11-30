@@ -4,7 +4,7 @@ import { loadActor } from "@/lib/auth/actor";
 import { createHunterLink, recordHunterClick, resolveHunterLink } from "@/lib/onboarding/hunters";
 import { approveApplication } from "@/lib/onboarding/applications";
 import { actionQueue } from "@/lib/actions/queue";
-import { requestPortalAccess, SIGNUP_LIMIT_PER_HOUR, signupCouponTaken, signupWelcome, submitSignup, type SignupAuth } from "@/lib/onboarding/signup";
+import { joinPrefill, requestPortalAccess, SIGNUP_LIMIT_PER_HOUR, signupCouponTaken, signupWelcome, submitSignup, type SignupAuth } from "@/lib/onboarding/signup";
 import { createCreatorInvite, inviteCreatorsInBulk } from "@/lib/team/creator-invites";
 import { expectDbError, seedBrand, testClient, letters } from "./fixtures";
 
@@ -230,6 +230,33 @@ describe("cadastro de creator com conta (D-SIGNUPACCOUNT, banco real)", () => {
     expect(await submitSignup(prisma, { ...base(c.brand.slug, a.account.email, "8.8.8.4"), values: typed, password: "outra-senha-forte-9" }, auth, now)).toMatchObject({ ok: false, errors: { password: expect.stringMatching(/mesma senha/) } });
     expect(await prisma.creatorApplication.count({ where: { brandId: c.brand.id } })).toBe(0);
     expect(await submitSignup(prisma, { ...base(c.brand.slug, a.account.email, "8.8.8.4"), values: typed }, auth, now)).toEqual({ ok: true, email: null, joined: "login" });
+  });
+
+  it("D-JOINBRAND: logada na própria conta entra em outra marca sem senha, com os dados já preenchidos; sessão de outra pessoa não vale", async () => {
+    const a = await seedBrand(prisma);
+    const b = await seedBrand(prisma);
+    const doc = cpf();
+    const userId = randomUUID();
+    await prisma.user.create({ data: { id: userId, email: `${userId}@x.com`, name: "C" } });
+    await prisma.creatorAccount.update({ where: { id: a.account.id }, data: { cpf: doc, userId, phone: "(11) 91234-5678", instagram: "maria.exemplo", birthDate: new Date("1995-03-15"), addrZip: "01310100", addrStreet: "Avenida Paulista", addrNumber: "1000", addrDistrict: "Bela Vista", addrCity: "São Paulo", addrState: "SP", motherName: "Joana Exemplo" } });
+    const { auth } = fakeAuth();
+    const now = new Date("2026-11-30T12:00:00Z");
+
+    expect(await joinPrefill(prisma, null, b.brand.slug)).toBeNull();
+    expect(await joinPrefill(prisma, userId, a.brand.slug)).toEqual({ status: "member" });
+    const pre = (await joinPrefill(prisma, userId, b.brand.slug))!;
+    expect(pre.status).toBe("join");
+    if (pre.status !== "join") return;
+    expect(pre.otherBrands).toEqual([a.brand.name]);
+    expect(pre.values).toMatchObject({ email: a.account.email, addrZip: "01310-100", payoutAs: "Pessoa física (CPF)", birthDate: "1995-03-15" });
+
+    const sent = { ...pre.values, coupon: `J${letters()}` };
+    // Sessão de outra pessoa (ou sem sessão) e sem senha: recusado.
+    expect(await submitSignup(prisma, { brandSlug: b.brand.slug, values: sent, password: "", honeypot: "", hunterCode: null, ip: "9.9.9.1", sessionUserId: randomUUID() }, auth, now)).toMatchObject({ ok: false });
+    expect(await prisma.creatorApplication.count({ where: { brandId: b.brand.id } })).toBe(0);
+    // A própria sessão: vira candidata da marca nova, sem senha.
+    expect(await submitSignup(prisma, { brandSlug: b.brand.slug, values: sent, password: "", honeypot: "", hunterCode: null, ip: "9.9.9.2", sessionUserId: userId }, auth, now)).toEqual({ ok: true, email: null, joined: "login" });
+    expect(await prisma.creatorApplication.count({ where: { brandId: b.brand.id, accountId: a.account.id } })).toBe(1);
   });
 
   it("D-ACCESSREQ: convites em massa só para quem não tem senha e tem e-mail real, com a mensagem do WhatsApp", async () => {
