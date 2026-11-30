@@ -323,6 +323,18 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-407 — 2026-11-30 — Avisos do financeiro na hora e resumo do dia (D-FINALERT)
+
+- Pedido do Guilherme (grupo da Botanika): ser avisado das ações do financeiro sem abrir as telas. Decisão do
+  responsável: na hora + resumo diário, WhatsApp e e-mail, para Pagamento e Gestão.
+- `runFinanceAlerts` (`src/lib/notifications/finance.ts`), no worker, das 9h às 20h: (1) cada saque pedido (a partir de
+  30/11) vai na hora para a Gestão e o Pagamento da marca, com o tipo (nota conferida / conferir à mão / recibo /
+  Alelo); (2) resumo do dia útil, uma vez por marca: para aprovar (todos), aprovados sem Pix com o prazo e Abertura com
+  saldo esperando (só Pagamento). WhatsApp pela instância da marca (hoje só Botanika) para quem tem telefone em Equipe;
+  e-mail para todos. `SummaryRun` evita repetir. Substitui D-WDREMIND (`withdrawals.ts` e o teste antigo saíram).
+- Textos em `src/domain/finance-alert.ts` e `financeAlertEmail`. Testes: `test/finance-alert.test.ts`,
+  `test/integration/finance-alerts.test.ts`.
+
 ### CP-406 — 2026-11-27 — Produtos não escolhidos na Botanika: levantamento e limpeza
 
 - 51 creators com produto pendente: 31 ativas **sem acesso ao portal** (quase todas boas-vindas de outubro, nunca
