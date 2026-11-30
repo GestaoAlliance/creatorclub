@@ -323,6 +323,14 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-409 — 2026-11-30 — Cupom NUTRIMICHELLE (Botanika) reativado como promoção
+
+- Criado direto na Shopify em 17/10 (15%) com fim em 31/10, nunca usado e fora do Creator Club. A nutricionista Michelle
+  Duarte não quer comissão: só desconto para os pacientes. Decisão do responsável: na Shopify, sem data de fim e
+  `combinesWith` tudo `true` (regra dos cupons); no Creator Club, cadastrado como PROMO (AuditLog `coupon.classified`,
+  ator Pedro). O cadastro dela como creator fica como está.
+- Cupons da VermeFree sem classificação (11) levantados para a Pamela; nada classificado por nós.
+
 ### CP-408 — 2026-11-30 — Checagem final do fechamento de 01/12 + WhatsApp do Guilherme
 
 - Robô ok (120 rodadas/2 h). Pelo conector: Botanika R$ 12.602,93 sacável + até R$ 27.863,15 a liberar; VermeFree
