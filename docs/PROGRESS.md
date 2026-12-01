@@ -323,6 +323,20 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-412 — 2026-12-01 — Ficha de teste da Vanessa encerrada + ninguém aprova a própria inscrição (D-SELFAPPROVE)
+
+- Caso: a Vanessa (equipe) recebeu no WhatsApp "Você está perto de liberar sua comissão". A inscrição de teste dela na
+  Botanika (05/11, link da Jennyfer, e-mail vanessa.iamprime) foi aprovada pela própria conta de super admin dela e
+  virou creator com o cupom VANESSA. Em 10/11 uma cliente real usou VANESSA + VICTORIA (#7496 e #7497, R$ 595,19); o
+  primeiro código levou a venda (R$ 89,28 de comissão na ficha de teste).
+- Produção (decisão do responsável): ficha encerrada hoje sem distrato (2 kits expirados), cupom VANESSA desativado no
+  sistema e na Shopify, saldo zerado com ajuste de −R$ 89,28 (AuditLog `creator.terminated` e `ledger.adjust`, por
+  Pedro). As vendas não foram passadas para a Victoria. A ficha de teste da Fátima na Revita (REVITATESTE/FATIMA)
+  fica como está. Ana e Pedro: fichas de teste já desligadas.
+- Código: `selfApplicationMatch` (domain/applications.ts) e `approveApplication` recusa quando a inscrição tem o
+  e-mail, o telefone ou o nome (2+ palavras, todas no nome da inscrição) de quem está aprovando. Testes em
+  `test/self-approve.test.ts` e `test/integration/applications.test.ts`.
+
 ### CP-411 — 2026-12-01 — Fechamento de 01/12 conferido + WhatsApp da equipe não saía (D-TEAMPHONE)
 
 - Fechamento de novembro às 07h nas 3 marcas: Botanika 15 creators liberadas (+R$ 29,4 mil; sacável R$ 42.010,14),

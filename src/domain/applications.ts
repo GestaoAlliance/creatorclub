@@ -138,3 +138,24 @@ export function filterApplications<T extends Filterable>(rows: readonly T[], f: 
         : a.submittedAt.getTime() - b.submittedAt.getTime(),
   );
 }
+
+/**
+ * D-SELFAPPROVE (2026-12-01): quem da equipe aprova não pode aprovar a própria inscrição (um teste com os próprios
+ * dados virou creator de verdade, com cupom, venda e aviso no WhatsApp). Parece ela mesma quando o e-mail ou o
+ * telefone batem, ou quando o nome da pessoa da equipe tem 2 palavras ou mais e todas estão no nome da inscrição
+ * ("Vanessa Ferreira" ⊂ "Vanessa Stéfani Ferreira"). Nome de uma palavra só ("Ana") não conta: pegaria toda Ana.
+ */
+export function selfApplicationMatch(
+  staff: { name: string; email: string; phone: string | null },
+  app: { fullName: string; emails: (string | null | undefined)[]; phone: string | null },
+): "e-mail" | "telefone" | "nome" | null {
+  const mail = fold(staff.email);
+  if (mail && app.emails.some((e) => fold(e ?? "") === mail)) return "e-mail";
+  const tail = (v: string | null) => digits(v).slice(-9);
+  if (tail(staff.phone).length === 9 && tail(staff.phone) === tail(app.phone)) return "telefone";
+  const words = (v: string) => fold(v).split(/[^a-z]+/).filter((w) => w.length > 1);
+  const mine = words(staff.name);
+  const theirs = new Set(words(app.fullName));
+  if (mine.length >= 2 && mine.every((w) => theirs.has(w))) return "nome";
+  return null;
+}
