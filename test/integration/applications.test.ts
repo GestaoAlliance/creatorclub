@@ -51,6 +51,18 @@ describe("candidatas do formulário Hunter (banco real)", () => {
     expect(await prisma.creator.count({ where: { accountId: other.id } })).toBe(2); // uma por marca
   });
 
+  it("D-SELFAPPROVE: quem é da equipe não aprova a própria inscrição (teste); outra pessoa da Gestão aprova", async () => {
+    const { brand } = await seedBrand(prisma);
+    const app = await received(brand.slug);
+    const me = await userWith("GESTAO", brand.id);
+    await prisma.user.update({ where: { id: me.userId }, data: { name: "Maria Silva" } });
+    const input = { applicationId: app.id, couponCode: letters(6), category: "INFLUENCER" as const, rateBps: 1500, discountBps: 500 };
+    await expect(approveApplication(prisma, me, input, shop.clientFor)).rejects.toThrow(/seu nome: parece um teste/);
+    expect(await prisma.creatorApplication.findUniqueOrThrow({ where: { id: app.id }, select: { status: true } })).toEqual({ status: "NEW" });
+    const other = await userWith("GESTAO", brand.id);
+    await expect(approveApplication(prisma, other, input, shop.clientFor)).resolves.toMatchObject({ awaitingContract: true });
+  });
+
   it("recebe a resposta uma vez só; Gestão aprova: creator, cupom, dona, taxa confirmadas e saque liberado", async () => {
     const { brand } = await seedBrand(prisma);
     const key = randomUUID();

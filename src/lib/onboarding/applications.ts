@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@/generated/prisma/client";
-import { addMonthsToDay, contractEndDay, applicationPriority, assertBps, notices, WELCOME_PRODUCTS, WELCOME_VIDEO_PRODUCTS, WELCOME_VIDEOS, welcomePreset, birthdayLabel, dayKey, parseBirthDate, filterApplications, findDuplicates, normalizeCouponCode, parseFollowers, usableHandle, validateNewCouponCode, wantedBrands, type ApplicationFilters, type DupSource } from "@/domain";
+import { addMonthsToDay, contractEndDay, applicationPriority, assertBps, notices, WELCOME_PRODUCTS, WELCOME_VIDEO_PRODUCTS, WELCOME_VIDEOS, welcomePreset, birthdayLabel, dayKey, parseBirthDate, filterApplications, findDuplicates, normalizeCouponCode, parseFollowers, selfApplicationMatch, usableHandle, validateNewCouponCode, wantedBrands, type ApplicationFilters, type DupSource } from "@/domain";
 import type { Actor } from "@/lib/auth/actor";
 import { brandsWith, can } from "@/lib/auth/permissions";
 import { normalizeEmail } from "@/lib/auth/rules";
@@ -417,6 +417,10 @@ export async function approveApplication(
   const own = app.accountId ? await prisma.creatorAccount.findUnique({ where: { id: app.accountId }, select: { email: true } }) : null;
   const email = normalizeEmail(own?.email ?? input.email ?? app.email ?? "");
   if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ApplicationError("Informe um e-mail válido para o convite.");
+  // D-SELFAPPROVE: ninguém da equipe aprova a inscrição com o próprio e-mail, telefone ou nome (parece teste).
+  const me = await prisma.user.findUnique({ where: { id: actor.userId }, select: { name: true, email: true, phone: true } });
+  const self = me ? selfApplicationMatch(me, { fullName: app.fullName, emails: [email, app.email], phone: app.phone }) : null;
+  if (self) throw new ApplicationError(`Esta inscrição tem o seu ${self}: parece um teste. Você não pode aprovar a própria inscrição; recuse ou peça para outra pessoa da Gestão conferir.`);
   const welcomeProducts = input.welcomeWithVideos ? WELCOME_VIDEO_PRODUCTS : WELCOME_PRODUCTS;
   const cpfDigits = app.cpf?.replace(/\D/g, "") ?? "";
   const cnpjDigits = app.cnpj?.replace(/\D/g, "") ?? "";
