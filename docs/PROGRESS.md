@@ -323,6 +323,17 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-413 — 2026-12-01 — Envios parados da Botanika levantados (nada mudado)
+
+- 5 envios com erro no Olist (Alicia Smill, Naiana, Lucca, Gabriela Arcoverde, Clesiane): Whey Balance 455 g
+  Cappuccino e Sem Sabor sem custo na Shopify (o pedido de bonificação vai a preço de custo). Também sem custo: Whey
+  910 g Chocolate e Kit Whey + Creatina + Taurato. Decisão: a equipe cadastra o custo; depois, sincronizar produtos e
+  reabrir os jobs `olist-order:<envio>` (o job não tenta de novo sozinho).
+- 5 envios aprovados em 05/11 nunca foram ao Olist (Bruna Schettino, Carolina Schneider, Joselito, Luiza Espir,
+  Julia Colares): aprovados antes do envio automático entrar no ar, sem job. Decisão: perguntar ao Álvaro se saíram
+  por fora antes de criar os pedidos.
+- 16 pedidos aguardando aprovação da Gestão em Envios (mais antigo de 24/11); pausa de produtos desligada.
+
 ### CP-412 — 2026-12-01 — Ficha de teste da Vanessa encerrada + ninguém aprova a própria inscrição (D-SELFAPPROVE)
 
 - Caso: a Vanessa (equipe) recebeu no WhatsApp "Você está perto de liberar sua comissão". A inscrição de teste dela na
