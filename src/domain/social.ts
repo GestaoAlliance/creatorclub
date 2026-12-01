@@ -19,6 +19,11 @@ export function whatsappChatUrl(phone: string | null | undefined): string | null
   return /^55\d{10,11}$/.test(d) ? `https://wa.me/${d}` : null;
 }
 
+/** D-TEAMPHONE: número para o envio pelo WhatsApp da marca (55 + DDD + número), como no envio das creators; null se não for celular do Brasil. */
+export function whatsappNumber(phone: string | null | undefined): string | null {
+  return whatsappChatUrl(phone)?.replace("https://wa.me/", "") ?? null;
+}
+
 export type TextPart = { text: string; href?: string };
 
 /** Separa o texto em pedaços, marcando os links http(s) e www. para virarem clicáveis. */

@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { addDaysKey, dayKey, weeklySummaryText } from "@/domain";
+import { addDaysKey, dayKey, weeklySummaryText, whatsappNumber } from "@/domain";
 import { actionQueue } from "@/lib/actions/queue";
 import { productReport } from "@/lib/reports/products";
 import { staffDashboard } from "@/lib/staff/dashboard";
@@ -72,11 +72,13 @@ export async function runWeeklySummaries(prisma: PrismaClient, sender: WhatsAppS
     const text = await weeklySummary(prisma, brand, week, origin, now);
     for (const u of todo) {
       if (sent >= PER_RUN) return sent;
+      const phone = whatsappNumber(u.phone); // D-TEAMPHONE: 55 + DDD + número
+      if (!phone) continue;
       const key = `weekly:${brand.slug}:${week.monday}:${u.id}`;
       const claim = await prisma.summaryRun.createMany({ data: [{ key, brandId: brand.id, userId: u.id, sentAt: now }], skipDuplicates: true });
       if (claim.count === 0) continue; // outra rodada já pegou
       try {
-        await sender({ instance: brand.whatsappInstance!, phone: u.phone!, text, notificationId: key, kind: "WEEKLY_SUMMARY", brand: brand.name });
+        await sender({ instance: brand.whatsappInstance!, phone, text, notificationId: key, kind: "WEEKLY_SUMMARY", brand: brand.name });
         sent++;
       } catch (error) {
         await prisma.summaryRun.deleteMany({ where: { key } }); // tenta de novo no minuto seguinte

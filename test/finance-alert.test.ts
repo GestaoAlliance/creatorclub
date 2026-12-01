@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { financeAlertEmail, financeDigest, newWithdrawalAlert } from "@/domain";
+import { financeAlertEmail, financeDigest, newWithdrawalAlert, whatsappNumber } from "@/domain";
 
 const nb = (s: string) => s.replace(/ /g, " ");
 
@@ -31,5 +31,16 @@ describe("avisos do financeiro (D-FINALERT)", () => {
     expect(e.text).toContain("Oi, Guilherme!");
     expect(e.text).not.toContain("*");
     expect(e.html).toContain("Abrir Pagamentos");
+  });
+});
+
+describe("número da equipe no WhatsApp (D-TEAMPHONE)", () => {
+  it("do jeito que foi digitado para 55 + DDD + número", () => {
+    expect(whatsappNumber("31996242928")).toBe("5531996242928");
+    expect(whatsappNumber("(31) 99624-2928")).toBe("5531996242928");
+    expect(whatsappNumber("+55 31 99624-2928")).toBe("5531996242928");
+    expect(whatsappNumber("31 9394-2004")).toBe("553193942004");
+    expect(whatsappNumber("123")).toBeNull();
+    expect(whatsappNumber(null)).toBeNull();
   });
 });
