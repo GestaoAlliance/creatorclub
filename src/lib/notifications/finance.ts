@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { dayKey, financeAlertEmail, financeDigest, newWithdrawalAlert, type WithdrawalAlertItem } from "@/domain";
+import { dayKey, financeAlertEmail, financeDigest, newWithdrawalAlert, whatsappNumber, type WithdrawalAlertItem } from "@/domain";
 import { EmailError, type EmailSender } from "@/lib/email/sender";
 import { withdrawBlocks } from "@/lib/payouts/withdraw-blocks";
 import { inWhatsAppHours, WhatsAppError, type WhatsAppSender } from "./whatsapp";
@@ -24,9 +24,10 @@ async function claim(prisma: PrismaClient, key: string, brandId: string, userId:
 async function send(prisma: PrismaClient, ch: Channels, brand: { id: string; name: string; slug: string; whatsappInstance: string | null }, u: Person, key: string, kind: string, msg: { title: string; body: string }) {
   let sent = 0;
   const link = ch.origin ? `${ch.origin}/admin/saques` : null;
-  if (ch.whatsapp && brand.whatsappInstance && u.phone && (await claim(prisma, `${key}:wa:${u.id}`, brand.id, u.id))) {
+  const phone = whatsappNumber(u.phone); // D-TEAMPHONE
+  if (ch.whatsapp && brand.whatsappInstance && phone && (await claim(prisma, `${key}:wa:${u.id}`, brand.id, u.id))) {
     try {
-      await ch.whatsapp({ instance: brand.whatsappInstance, phone: u.phone, text: [`*${msg.title}*`, msg.body, link].filter(Boolean).join("\n\n"), notificationId: `${key}:wa:${u.id}`, kind, brand: brand.name });
+      await ch.whatsapp({ instance: brand.whatsappInstance, phone, text: [`*${msg.title}*`, msg.body, link].filter(Boolean).join("\n\n"), notificationId: `${key}:wa:${u.id}`, kind, brand: brand.name });
       sent++;
     } catch (error) {
       await prisma.summaryRun.deleteMany({ where: { key: `${key}:wa:${u.id}` } });

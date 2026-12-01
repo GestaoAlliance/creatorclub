@@ -21,7 +21,7 @@ describe("avisos do financeiro (D-FINALERT, banco real)", () => {
     await prisma.creatorAccount.update({ where: { id: s.account.id }, data: { name: "Ana Exemplo" } });
     const acc2 = await prisma.creatorAccount.create({ data: { name: "Bia Exemplo", email: `${randomUUID()}@x.com` } });
     const c2 = await prisma.creator.create({ data: { brandId: s.brand.id, accountId: acc2.id, categories: ["INFLUENCER"] } });
-    const pay = await user("PAGAMENTO", s.brand.id, "5531911112222");
+    const pay = await user("PAGAMENTO", s.brand.id, "31 99111-2222"); // D-TEAMPHONE: como a equipe digita
     const gestao = await user("GESTAO", s.brand.id, null); // sem WhatsApp: só e-mail
     await user("ENVIO", s.brand.id, "5531955556666"); // não recebe
     const wa: WhatsAppMessage[] = [];
@@ -42,6 +42,7 @@ describe("avisos do financeiro (D-FINALERT, banco real)", () => {
     const fresh = mineWa().filter((m) => m.kind === "FINANCE_NEW_WITHDRAWAL");
     expect(fresh).toHaveLength(1); // só o Pagamento tem WhatsApp
     expect(fresh[0]!.text).toContain("Ana Exemplo pediu R$");
+    expect(fresh[0]!.phone).toBe("5531991112222");
     expect(mineMail().filter((m) => m.subject.startsWith(`${s.brand.name}: novo pedido`)).map((m) => m.to).sort()).toEqual([`${gestao}@x.com`, `${pay}@x.com`].sort());
     // Resumo: Pagamento vê aprovar + Pix; Gestão só aprovar.
     const digestMail = mineMail().filter((m) => m.subject.includes("o que está esperando"));

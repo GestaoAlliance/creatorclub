@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { dayKey, SHIP_STUCK_DAYS, shippingNewText, shippingStuckText, type ShippingAlertItem } from "@/domain";
+import { dayKey, SHIP_STUCK_DAYS, shippingNewText, shippingStuckText, type ShippingAlertItem, whatsappNumber } from "@/domain";
 import { inWhatsAppHours, WhatsAppError, type WhatsAppSender } from "./whatsapp";
 
 /**
@@ -28,11 +28,14 @@ export async function deliver(
   let sent = 0;
   let failed = 0;
   for (const u of people) {
+    // D-TEAMPHONE: o número cadastrado em Equipe vem do jeito que foi digitado; sem 55 o WhatsApp recusa.
+    const phone = whatsappNumber(u.phone);
+    if (!phone) continue;
     const key = keyFor(u.id);
     const claim = await prisma.summaryRun.createMany({ data: [{ key, brandId: brand.id, userId: u.id }], skipDuplicates: true });
     if (claim.count === 0) continue; // já foi (ou outra rodada pegou)
     try {
-      await sender({ instance: brand.whatsappInstance, phone: u.phone!, text, notificationId: key, kind, brand: brand.name });
+      await sender({ instance: brand.whatsappInstance, phone, text, notificationId: key, kind, brand: brand.name });
       sent++;
     } catch (error) {
       await prisma.summaryRun.deleteMany({ where: { key } });

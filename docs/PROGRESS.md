@@ -323,6 +323,17 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-411 — 2026-12-01 — Fechamento de 01/12 conferido + WhatsApp da equipe não saía (D-TEAMPHONE)
+
+- Fechamento de novembro às 07h nas 3 marcas: Botanika 15 creators liberadas (+R$ 29,4 mil; sacável R$ 42.010,14),
+  VermeFree 7 (+R$ 4,9 mil; R$ 15.671,57), Revita nenhuma. 22 avisos de comissão liberada. Janela de saque de volta a
+  15 nas 3 marcas; robô ok (120 rodadas/2 h). 4 saques da Botanika seguem em análise.
+- Achado: o resumo do financeiro saiu só por e-mail. Os avisos da equipe pelo WhatsApp (financeiro, envios, estoque e
+  resumo semanal) mandavam o número como foi digitado em Equipe ("31996242928"), sem o 55; o WhatsApp recusava e o
+  erro era engolido. `whatsappNumber` (domain/social.ts) converte como no envio das creators; usado em
+  `finance.ts`, `shipping.ts` (deliver) e `weekly.ts`. Testes em `test/finance-alert.test.ts` e
+  `test/integration/finance-alerts.test.ts`.
+
 ### CP-410 — 2026-11-30 — Creator de uma marca entra em outra sem refazer o cadastro (D-JOINBRAND)
 
 - Regra do responsável: para entrar em outra marca a creator faz o formulário da marca nova (o contrato dela sai na
