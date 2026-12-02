@@ -32,7 +32,11 @@ export function n8nSender(url: string, secret: string, fetchImpl: typeof fetch =
     } catch {
       throw new WhatsAppError("Falha de rede ao entregar o aviso ao n8n.");
     }
-    if (!res.ok) throw new WhatsAppError(`O n8n recusou o aviso (${res.status}).`);
+    if (!res.ok) {
+      // D-TEAMWAFAIL: o motivo que o n8n devolver (ex.: número sem WhatsApp) vai junto, para a equipe ver.
+      const why = (await res.text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 200);
+      throw new WhatsAppError(`O n8n recusou o aviso (${res.status})${why ? `: ${why}` : "."}`);
+    }
   };
 }
 

@@ -34,6 +34,13 @@ describe("resumo semanal da gestão (M3.4, D-WEEKLY, banco real)", () => {
     await setStaffPhone(prisma, sa, juci.userId, "(31) 91111-2222");
     await setStaffPhone(prisma, sa, outra.userId, "(11) 92222-3333");
     expect((await prisma.user.findUniqueOrThrow({ where: { id: ana.userId } })).phone).toBe("5531998765432");
+    // D-TEAMWAFAIL: trocar o número apaga o motivo da última recusa (salvar o mesmo número não apaga).
+    await prisma.user.update({ where: { id: ana.userId }, data: { whatsappErrorAt: new Date(), whatsappError: "recusado" } });
+    await setStaffPhone(prisma, sa, ana.userId, "(31) 99876-5432");
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: ana.userId } })).whatsappError).toBe("recusado");
+    await setStaffPhone(prisma, sa, ana.userId, "(31) 99876-5431");
+    await setStaffPhone(prisma, sa, ana.userId, "(31) 99876-5432");
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: ana.userId }, select: { whatsappErrorAt: true, whatsappError: true } })).toEqual({ whatsappErrorAt: null, whatsappError: null });
 
     const sent: WhatsAppMessage[] = [];
     const sender = async (m: WhatsAppMessage) => void sent.push(m);
@@ -43,6 +50,9 @@ describe("resumo semanal da gestão (M3.4, D-WEEKLY, banco real)", () => {
     // Primeira tentativa falha: nada fica marcado.
     await runWeeklySummaries(prisma, async () => { throw new WhatsAppError("fora"); }, "https://x.test", MONDAY_9H);
     expect(await prisma.summaryRun.count({ where: { userId: ana.userId } })).toBe(0);
+    // D-TEAMWAFAIL: o motivo fica na pessoa; volta a tentar depois de 30 min.
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: ana.userId } })).whatsappError).toBe("fora");
+    await prisma.user.updateMany({ where: { whatsappError: "fora" }, data: { whatsappErrorAt: new Date(MONDAY_9H.getTime() - 31 * 60_000) } });
 
     while ((await runWeeklySummaries(prisma, sender, "https://x.test", MONDAY_9H)) > 0);
     const mine = sent.filter((m) => m.brand === a.brand.name);

@@ -206,6 +206,10 @@ model User {
   lastSeenAt         DateTime?
   /// D-ACCESSFIX: entrou com senha provisória da equipe; o portal pede a senha nova antes de tudo.
   mustChangePassword Boolean   @default(false)
+  /// D-TEAMWAFAIL: última vez que o WhatsApp desta pessoa recusou um aviso da equipe, e o motivo. Some no próximo
+  /// envio que der certo ou quando o número é trocado em Equipe.
+  whatsappErrorAt    DateTime?
+  whatsappError      String?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 

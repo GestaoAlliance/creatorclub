@@ -28,7 +28,7 @@ export default async function EquipePage() {
         me={actor.userId}
         brands={brands}
         matrix={ROLE_PERMISSIONS}
-        users={users.map((u) => ({ id: u.id, name: u.name, email: u.email, phone: u.phone, lastSeenAt: u.lastSeenAt?.toISOString() ?? null, roleGrants: u.roleGrants.map((g) => ({ id: g.id, role: g.role, brandId: g.brandId })) }))}
+        users={users.map((u) => ({ id: u.id, name: u.name, email: u.email, phone: u.phone, lastSeenAt: u.lastSeenAt?.toISOString() ?? null, whatsappError: u.whatsappErrorAt ? { at: u.whatsappErrorAt.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }), why: u.whatsappError ?? "" } : null, roleGrants: u.roleGrants.map((g) => ({ id: g.id, role: g.role, brandId: g.brandId })) }))}
         invites={invites.map((i) => ({ id: i.id, name: i.name, email: i.email, role: i.role, brands: [i.brandId, ...i.extraBrandIds].map((b) => brandName(b)).join(", "), expires: i.expiresAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }), emailed: Boolean(i.emailedAt) }))}
       />
       <HistoryCard brandId={null} prefixes={HISTORY_ACTIONS.equipe} />

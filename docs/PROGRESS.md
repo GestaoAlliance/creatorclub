@@ -323,6 +323,20 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-415 — 2026-12-02 — WhatsApp da equipe: motivo da falha e nova tentativa (D-TEAMWAFAIL)
+
+- Caso: o resumo do financeiro de 02/12 não chegou no WhatsApp da conta Financeiro e não ficou o motivo; o resumo do
+  dia não tentava de novo (o e-mail já tinha saído).
+- `src/lib/notifications/team-whatsapp.ts` (`sendTeamWhatsApp`, `waitingRetry`): a recusa grava `User.whatsappErrorAt`
+  e `whatsappError` (com o que o n8n devolver); a próxima tentativa para a pessoa espera 30 min; o envio certo apaga.
+  Usado no financeiro (aviso de saque e resumo do dia), envios, estoque e resumo semanal. O resumo do dia volta a ser
+  montado só para quem já recebeu o e-mail e ainda não o WhatsApp. Migração `20261216090000_team_whatsapp_error`.
+- Equipe: selo "WhatsApp falhou" na lista e aviso com o motivo na pessoa; o campo do WhatsApp aparece também para
+  Pagamento e Envio; trocar o número apaga o motivo.
+- Nada antigo é reenviado; nada vai para creators.
+- Teste `test/integration/ugc-videos.test.ts` falha também sem esta mudança (depende da data de hoje); fica para
+  corrigir à parte.
+
 ### CP-414 — 2026-12-02 — 10 envios da Botanika subidos ao Olist; conferência do fechamento
 
 - Álvaro cadastrou o custo do Whey 455 g Cappuccino e Sem Sabor e liberou os 5 de 05/11. Sincronia de produtos

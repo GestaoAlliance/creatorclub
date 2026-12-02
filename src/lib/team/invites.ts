@@ -269,7 +269,7 @@ export async function teamOverview(prisma: PrismaClient, actor: Actor | null, no
   const [users, invites, brands] = await Promise.all([
     prisma.user.findMany({
       where: { disabledAt: null, roleGrants: { some: {} } },
-      select: { id: true, email: true, name: true, phone: true, lastSeenAt: true, roleGrants: { select: { id: true, role: true, brandId: true } } },
+      select: { id: true, email: true, name: true, phone: true, lastSeenAt: true, whatsappErrorAt: true, whatsappError: true, roleGrants: { select: { id: true, role: true, brandId: true } } },
       orderBy: { name: "asc" },
     }),
     prisma.staffInvite.findMany({
@@ -295,7 +295,7 @@ export async function setStaffPhone(prisma: PrismaClient, actor: Actor | null, u
   const before = await prisma.user.findUnique({ where: { id: userId }, select: { phone: true } });
   if (!before) throw new TeamError("Pessoa não encontrada.");
   await prisma.$transaction([
-    prisma.user.update({ where: { id: userId }, data: { phone } }),
+    prisma.user.update({ where: { id: userId }, data: { phone, ...(phone !== before.phone ? { whatsappErrorAt: null, whatsappError: null } : {}) } }), // D-TEAMWAFAIL: número novo, tenta de novo
     prisma.auditLog.create({ data: { actorType: "USER", actorId: manager.userId, action: "staff.phone", entity: "User", entityId: userId, before, after: { phone } } }),
   ]);
 }

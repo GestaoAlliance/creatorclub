@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import type { EmailMessage } from "@/lib/email/sender";
 import { runFinanceAlerts } from "@/lib/notifications/finance";
-import type { WhatsAppMessage } from "@/lib/notifications/whatsapp";
+import { WhatsAppError, type WhatsAppMessage } from "@/lib/notifications/whatsapp";
 import { seedBrand, testClient } from "./fixtures";
 
 const prisma = testClient();
@@ -58,5 +58,40 @@ describe("avisos do financeiro (D-FINALERT, banco real)", () => {
     // Sábado: sem resumo.
     await runFinanceAlerts(prisma, ch, new Date("2026-12-05T13:05:00Z"));
     expect(mineWa().length + mineMail().length).toBe(before);
+  });
+
+  it("D-TEAMWAFAIL: WhatsApp recusado grava o motivo, o resumo tenta de novo depois de 30 min só no WhatsApp e o envio certo apaga o motivo", async () => {
+    const s = await seedBrand(prisma);
+    await prisma.brand.update({ where: { id: s.brand.id }, data: { whatsappInstance: "botanika" } });
+    await prisma.withdrawal.create({ data: { brandId: s.brand.id, creatorId: s.creator.id, amountCents: 10_000, idempotencyKey: randomUUID(), status: "APPROVED", approvedAt: new Date("2026-11-30T15:00:00Z"), approvedById: "x", requestedAt: new Date("2026-11-20T12:00:00Z") } });
+    const pay = await user("PAGAMENTO", s.brand.id, "31996240000");
+    let refuse = true;
+    const wa: WhatsAppMessage[] = [];
+    const mail: EmailMessage[] = [];
+    const ch = {
+      whatsapp: async (m: WhatsAppMessage) => { if (refuse && m.brand === s.brand.name) throw new WhatsAppError("O n8n recusou o aviso (400): número sem WhatsApp"); wa.push(m); },
+      email: async (m: EmailMessage) => (mail.push(m), { id: "x" }),
+      origin: "https://x.test",
+    };
+    const mine = () => ({ wa: wa.filter((m) => m.brand === s.brand.name).length, mail: mail.filter((m) => m.brand?.slug === s.brand.slug).length });
+    const t0 = new Date("2026-12-02T12:00:00Z"); // quarta, 9h em SP
+
+    await runFinanceAlerts(prisma, ch, t0);
+    expect(mine()).toEqual({ wa: 0, mail: 1 });
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: pay }, select: { whatsappErrorAt: true, whatsappError: true } })).toEqual({ whatsappErrorAt: t0, whatsappError: "O n8n recusou o aviso (400): número sem WhatsApp" });
+
+    // Dentro da espera: nem tenta.
+    refuse = false;
+    await runFinanceAlerts(prisma, ch, new Date(t0.getTime() + 10 * 60_000));
+    expect(mine()).toEqual({ wa: 0, mail: 1 });
+
+    // Passou a espera: só o WhatsApp sai (o e-mail não repete) e o motivo some.
+    await runFinanceAlerts(prisma, ch, new Date(t0.getTime() + 31 * 60_000));
+    expect(mine()).toEqual({ wa: 1, mail: 1 });
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: pay }, select: { whatsappErrorAt: true, whatsappError: true } })).toEqual({ whatsappErrorAt: null, whatsappError: null });
+
+    // Depois disso, nada repete no dia.
+    await runFinanceAlerts(prisma, ch, new Date(t0.getTime() + 90 * 60_000));
+    expect(mine()).toEqual({ wa: 1, mail: 1 });
   });
 });

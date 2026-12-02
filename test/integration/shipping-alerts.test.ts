@@ -43,10 +43,13 @@ describe("avisos de envio no WhatsApp de quem é Envio (D-SHIPALERT, banco real)
       return id;
     };
     const first = await ship(2, AT_10H);
-    // Falha do n8n: nada marcado, tenta de novo no minuto seguinte.
+    // Falha do n8n: nada marcado; D-TEAMWAFAIL: o motivo fica na pessoa e a próxima tentativa espera 30 min.
     const failing = async () => { throw new WhatsAppError("fora"); };
     await runShippingAlerts(prisma, failing, "https://x.test", AT_10H);
     expect((await prisma.shipment.findUniqueOrThrow({ where: { id: first } })).staffNotifiedAt).toBeNull();
+    await runShippingAlerts(prisma, sender, "https://x.test", new Date(AT_10H.getTime() + 60_000));
+    expect(mine(sent)).toHaveLength(0);
+    await prisma.user.updateMany({ where: { whatsappError: "fora" }, data: { whatsappErrorAt: new Date(AT_10H.getTime() - 31 * 60_000) } });
 
     await runShippingAlerts(prisma, sender, "https://x.test", AT_10H);
     expect(mine(sent)).toHaveLength(1);
