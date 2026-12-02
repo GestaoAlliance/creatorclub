@@ -325,8 +325,8 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ### CP-415 — 2026-12-02 — WhatsApp da equipe: motivo da falha e nova tentativa (D-TEAMWAFAIL)
 
-- Caso: o resumo do financeiro de 02/12 não chegou no WhatsApp da conta Financeiro e não ficou o motivo; o resumo do
-  dia não tentava de novo (o e-mail já tinha saído).
+- Prevenção (o resumo de 02/12 chegou a todos; a suspeita de falha veio de uma leitura errada): quando o WhatsApp
+  recusava um aviso da equipe, o motivo não ficava em lugar nenhum e o resumo do dia não tentava de novo.
 - `src/lib/notifications/team-whatsapp.ts` (`sendTeamWhatsApp`, `waitingRetry`): a recusa grava `User.whatsappErrorAt`
   e `whatsappError` (com o que o n8n devolver); a próxima tentativa para a pessoa espera 30 min; o envio certo apaga.
   Usado no financeiro (aviso de saque e resumo do dia), envios, estoque e resumo semanal. O resumo do dia volta a ser
@@ -343,8 +343,8 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
   rodada à mão; jobs `olist-order` reabertos (5 com erro) e criados (5 de 05/11), AuditLog `shipment.olist_resend`.
   Os 10 pedidos entraram no Olist.
 - Fechamento de 01/12: 22 avisos de comissão liberada saíram por e-mail (15 Botanika, 7 VermeFree).
-- Resumo do financeiro de 02/12 (09h): WhatsApp chegou para duas pessoas da Gestão; para a conta Financeiro o envio
-  falhou sem registro do motivo (o `WhatsAppError` é engolido e o resumo do dia não tenta de novo). A investigar.
+- Resumo do financeiro de 02/12 (09h): chegou por WhatsApp e e-mail para as 3 pessoas com telefone, inclusive a conta
+  Financeiro (a primeira conferência leu errado; corrigido no CP-415). A correção D-TEAMPHONE funcionou.
 
 ### CP-413 — 2026-12-01 — Envios parados da Botanika levantados (nada mudado)
 
