@@ -22,6 +22,16 @@ até 2026-10-09 e não recebe mais commits). Contas do projeto: Gestão Alliance
 7. Antes de cada tarefa, consultar também o Google Drive da Alliance (planilhas, formulários, documentos) para ter o
    contexto do que a equipe já faz. **Só leitura**: nada é editado nas planilhas e formulários da equipe (D-SHEETREADONLY).
 
+## Conferir antes de afirmar (regra do responsável, 2026-12-02)
+
+1. **Valor só com o cálculo do próprio sistema.** Saldo, valor de nota, comissão, vendas do mês: rodar as mesmas
+   funções que o portal e as telas usam (`computeBalance`, `nfBreakdown`, `nfSnapshot`…) sobre os dados de produção,
+   nunca conta à mão nem SQL com fuso improvisado. Se não der para rodar, dizer que não foi conferido e não mandar o número.
+2. **Nada de afirmação sem prova.** Antes de dizer que algo falhou, é erro, ou quantos são: conferir a lista completa
+   no banco (sem `limit` que esconda linhas) e mostrar de onde veio.
+3. **Antes de sugerir uma ação, dizer o que ela dispara** (ex.: recusar saque avisa a creator na hora com o texto
+   digitado; subir pedido ao Olist gera pedido real). Mensagem que chega a creator passa pela Vanessa antes.
+
 ## Skills do Claude (D-SKILLS)
 
 Skills, comandos do GSD/PAUL e hooks em `.claude/` (mapa e origem em `docs/SKILLS.md`). **Estas regras valem mais
