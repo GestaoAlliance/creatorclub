@@ -323,6 +323,15 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-414 — 2026-12-02 — 10 envios da Botanika subidos ao Olist; conferência do fechamento
+
+- Álvaro cadastrou o custo do Whey 455 g Cappuccino e Sem Sabor e liberou os 5 de 05/11. Sincronia de produtos
+  rodada à mão; jobs `olist-order` reabertos (5 com erro) e criados (5 de 05/11), AuditLog `shipment.olist_resend`.
+  Os 10 pedidos entraram no Olist.
+- Fechamento de 01/12: 22 avisos de comissão liberada saíram por e-mail (15 Botanika, 7 VermeFree).
+- Resumo do financeiro de 02/12 (09h): WhatsApp chegou para duas pessoas da Gestão; para a conta Financeiro o envio
+  falhou sem registro do motivo (o `WhatsAppError` é engolido e o resumo do dia não tenta de novo). A investigar.
+
 ### CP-413 — 2026-12-01 — Envios parados da Botanika levantados (nada mudado)
 
 - 5 envios com erro no Olist (Alicia Smill, Naiana, Lucca, Gabriela Arcoverde, Clesiane): Whey Balance 455 g
