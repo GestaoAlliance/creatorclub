@@ -323,6 +323,16 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-418 — 2026-12-02 — Regra "conferir antes de afirmar" no CLAUDE.md; saldo da Julia conferido
+
+- Dia com informações erradas passadas à equipe (16 pedidos que eram 20; WhatsApp do financeiro "falhou" e não
+  falhou; valor da nota da Julia por conta à mão com fuso errado). Regra nova no `CLAUDE.md`: valor só pelo cálculo
+  do próprio sistema, nada de afirmação sem a lista completa, e dizer o que cada ação dispara.
+- Julia Colares (Botanika), conferido com `computeBalance`/`nfBreakdown` sobre os lançamentos de produção: comissão de
+  cada mês = 15% das vendas pagas (jul R$ 528,08, ago R$ 2.091,91, set R$ 1.605,88, out R$ 1.505,15, nov
+  R$ 1.890,83), já pago antes do Creator Club R$ 3.547,32 (Pix 09/09 e 19/09 de R$ 528,09 e 24/09 de R$ 2.491,14) →
+  nota do saque R$ 4.074,53; dezembro R$ 74,56 a liberar. Falta a NF do Pix de 19/09 (pago em dobro, sem nota).
+
 ### CP-417 — 2026-12-02 — Teste da UGC vencia com a data (CI da main vermelho)
 
 - `test/integration/ugc-videos.test.ts` montava um contrato até 01/12/2026 e a ficha calcula o ciclo pelo relógio:
