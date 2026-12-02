@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi, onTestFinished } from "vitest";
 import { loadActor } from "@/lib/auth/actor";
 import { creatorProfile, listCreators } from "@/lib/creators/profile";
 import { addUgcVideo, removeUgcVideo, setUgcVideoGoal } from "@/lib/creators/ugc";
@@ -28,6 +28,9 @@ const now = new Date("2026-10-10T15:00:00Z");
 
 describe("vídeos da UGC no ciclo do contrato (D-UGCVIDEOS, banco real)", () => {
   it("registra, conta no ciclo, retira e muda a meta; aparece na ficha e na lista", async () => {
+    // A ficha e a lista calculam o ciclo pelo relógio: fixo no meio do contrato (só o Date), senão o teste vence em 01/12.
+    vi.useFakeTimers({ toFake: ["Date"], now });
+    onTestFinished(() => void vi.useRealTimers());
     const a = await ugc();
     const g = await userWith("GESTAO", a.brand.id);
     const add = (url: string, day: string, product = "") => addUgcVideo(prisma, g, { creatorId: a.creator.id, url, day, product }, now);

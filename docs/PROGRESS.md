@@ -323,6 +323,12 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-417 — 2026-12-02 — Teste da UGC vencia com a data (CI da main vermelho)
+
+- `test/integration/ugc-videos.test.ts` montava um contrato até 01/12/2026 e a ficha calcula o ciclo pelo relógio:
+  a partir de 02/12 o ciclo virou "encerrado" e o CI da `main` ficou vermelho desde o PR #352. O teste agora fixa o
+  relógio (só o Date) no meio do contrato. Nada muda no sistema. Unitários 424 e integração 392 passando.
+
 ### CP-416 — 2026-12-02 — Nome da mãe de quem entra em outra marca (D-JOINMOTHER)
 
 - Caso: o arquivo do cartão Alelo da Botanika não sai porque nenhuma das 11 creators de CPF tem o nome da mãe. Motivos:
