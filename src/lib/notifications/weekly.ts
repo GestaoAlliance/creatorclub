@@ -4,7 +4,8 @@ import { actionQueue } from "@/lib/actions/queue";
 import { productReport } from "@/lib/reports/products";
 import { staffDashboard } from "@/lib/staff/dashboard";
 import { engagementDropCount } from "@/lib/instagram/ranking";
-import { WhatsAppError, type WhatsAppSender } from "./whatsapp";
+import { sendTeamWhatsApp, waitingRetry } from "./team-whatsapp";
+import type { WhatsAppSender } from "./whatsapp";
 
 /**
  * Resumo semanal da gestão (M3.4, D-WEEKLY): toda segunda a partir das 9h (São Paulo), um resumo da semana anterior
@@ -64,10 +65,10 @@ export async function runWeeklySummaries(prisma: PrismaClient, sender: WhatsAppS
   for (const brand of brands) {
     const people = await prisma.user.findMany({
       where: { disabledAt: null, phone: { not: null }, roleGrants: { some: { OR: [{ role: "GESTAO", brandId: brand.id }, { role: "SUPER_ADMIN", brandId: null }] } } },
-      select: { id: true, phone: true },
+      select: { id: true, phone: true, whatsappErrorAt: true },
     });
     const done = new Set((await prisma.summaryRun.findMany({ where: { key: { in: people.map((u) => `weekly:${brand.slug}:${week.monday}:${u.id}`) } }, select: { key: true } })).map((r) => r.key));
-    const todo = people.filter((u) => !done.has(`weekly:${brand.slug}:${week.monday}:${u.id}`));
+    const todo = people.filter((u) => !done.has(`weekly:${brand.slug}:${week.monday}:${u.id}`) && !waitingRetry(u, now));
     if (!todo.length) continue;
     const text = await weeklySummary(prisma, brand, week, origin, now);
     for (const u of todo) {
@@ -77,13 +78,8 @@ export async function runWeeklySummaries(prisma: PrismaClient, sender: WhatsAppS
       const key = `weekly:${brand.slug}:${week.monday}:${u.id}`;
       const claim = await prisma.summaryRun.createMany({ data: [{ key, brandId: brand.id, userId: u.id, sentAt: now }], skipDuplicates: true });
       if (claim.count === 0) continue; // outra rodada já pegou
-      try {
-        await sender({ instance: brand.whatsappInstance!, phone, text, notificationId: key, kind: "WEEKLY_SUMMARY", brand: brand.name });
-        sent++;
-      } catch (error) {
-        await prisma.summaryRun.deleteMany({ where: { key } }); // tenta de novo no minuto seguinte
-        if (!(error instanceof WhatsAppError)) throw error;
-      }
+      if (await sendTeamWhatsApp(prisma, sender, u, { instance: brand.whatsappInstance!, phone, text, notificationId: key, kind: "WEEKLY_SUMMARY", brand: brand.name }, now)) sent++;
+      else await prisma.summaryRun.deleteMany({ where: { key } }); // D-TEAMWAFAIL: tenta de novo depois da espera
     }
   }
   return sent;

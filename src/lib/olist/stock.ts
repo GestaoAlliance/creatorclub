@@ -84,11 +84,11 @@ export async function runStockAlerts(prisma: PrismaClient, sender: WhatsAppSende
     if (!low.length) continue;
     const people = await prisma.user.findMany({
       where: { disabledAt: null, phone: { not: null }, roleGrants: { some: { role: { in: ["ENVIO", "GESTAO"] }, brandId: b.id } } },
-      select: { id: true, phone: true },
+      select: { id: true, phone: true, whatsappErrorAt: true },
     });
     const day = dayKey(now, "America/Sao_Paulo");
     const text = stockLowText(b.name, low.map((p) => ({ title: p.title, qty: p.stockQty! })), origin ? `${origin}/admin/envios` : null);
-    sent += (await deliver(prisma, sender, { ...b, whatsappInstance: b.whatsappInstance! }, people, (u) => `stock-low:${b.slug}:${day}:${u}`, "STOCK_LOW", text)).sent;
+    sent += (await deliver(prisma, sender, { ...b, whatsappInstance: b.whatsappInstance! }, people, (u) => `stock-low:${b.slug}:${day}:${u}`, "STOCK_LOW", text, now)).sent;
   }
   return sent;
 }

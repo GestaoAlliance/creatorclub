@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { dayKey, SHIP_STUCK_DAYS, shippingNewText, shippingStuckText, type ShippingAlertItem, whatsappNumber } from "@/domain";
-import { inWhatsAppHours, WhatsAppError, type WhatsAppSender } from "./whatsapp";
+import { sendTeamWhatsApp, waitingRetry } from "./team-whatsapp";
+import { inWhatsAppHours, type WhatsAppSender } from "./whatsapp";
 
 /**
  * Avisos de envio no WhatsApp de quem é Envio na marca (D-SHIPALERT), pelo mesmo fluxo do n8n dos avisos, com o
@@ -20,26 +21,24 @@ export async function deliver(
   prisma: PrismaClient,
   sender: WhatsAppSender,
   brand: { id: string; name: string; whatsappInstance: string },
-  people: readonly { id: string; phone: string | null }[],
+  people: readonly { id: string; phone: string | null; whatsappErrorAt?: Date | null }[],
   keyFor: (userId: string) => string,
   kind: string,
   text: string,
+  now = new Date(),
 ): Promise<{ sent: number; failed: number }> {
   let sent = 0;
   let failed = 0;
   for (const u of people) {
     // D-TEAMPHONE: o número cadastrado em Equipe vem do jeito que foi digitado; sem 55 o WhatsApp recusa.
     const phone = whatsappNumber(u.phone);
-    if (!phone) continue;
+    if (!phone || waitingRetry(u, now)) continue; // D-TEAMWAFAIL: recusou há pouco, espera
     const key = keyFor(u.id);
     const claim = await prisma.summaryRun.createMany({ data: [{ key, brandId: brand.id, userId: u.id }], skipDuplicates: true });
     if (claim.count === 0) continue; // já foi (ou outra rodada pegou)
-    try {
-      await sender({ instance: brand.whatsappInstance, phone, text, notificationId: key, kind, brand: brand.name });
-      sent++;
-    } catch (error) {
+    if (await sendTeamWhatsApp(prisma, sender, u, { instance: brand.whatsappInstance, phone, text, notificationId: key, kind, brand: brand.name }, now)) sent++;
+    else {
       await prisma.summaryRun.deleteMany({ where: { key } });
-      if (!(error instanceof WhatsAppError)) throw error;
       failed++;
     }
   }
@@ -53,7 +52,7 @@ export async function runShippingAlerts(prisma: PrismaClient, sender: WhatsAppSe
   let total = 0;
   for (const b of brands) {
     const brand = { ...b, whatsappInstance: b.whatsappInstance! };
-    const people = await prisma.user.findMany({ where: { disabledAt: null, phone: { not: null }, roleGrants: { some: { role: "ENVIO", brandId: b.id } } }, select: { id: true, phone: true } });
+    const people = await prisma.user.findMany({ where: { disabledAt: null, phone: { not: null }, roleGrants: { some: { role: "ENVIO", brandId: b.id } } }, select: { id: true, phone: true, whatsappErrorAt: true } });
     if (!people.length) continue;
 
     // (1) Envios novos em "Preparando", uma vez por hora.
@@ -61,7 +60,7 @@ export async function runShippingAlerts(prisma: PrismaClient, sender: WhatsAppSe
     if (fresh.length) {
       const hour = hourKey(now);
       const list: ShippingAlertItem[] = fresh.map((s) => ({ creator: s.creator.account.name, items: s.items }));
-      const r = await deliver(prisma, sender, brand, people, (u) => `ship-new:${b.slug}:${hour}:${u}`, "SHIPPING_NEW", shippingNewText(b.name, list, link));
+      const r = await deliver(prisma, sender, brand, people, (u) => `ship-new:${b.slug}:${hour}:${u}`, "SHIPPING_NEW", shippingNewText(b.name, list, link), now);
       total += r.sent;
       // Só marca o que foi neste resumo, e quando ninguém ficou sem receber (falha tenta de novo com a mesma lista).
       // Resumo desta hora já enviado: quem chegou depois espera a próxima hora.
@@ -78,7 +77,7 @@ export async function runShippingAlerts(prisma: PrismaClient, sender: WhatsAppSe
     if (stuck.length) {
       const day = dayKey(now, TZ);
       const list: ShippingAlertItem[] = stuck.map((s) => ({ creator: s.creator.account.name, items: s.items, days: Math.floor((now.getTime() - (s.approvedAt ?? s.createdAt).getTime()) / DAY) }));
-      total += (await deliver(prisma, sender, brand, people, (u) => `ship-stuck:${b.slug}:${day}:${u}`, "SHIPPING_STUCK", shippingStuckText(b.name, list, link))).sent;
+      total += (await deliver(prisma, sender, brand, people, (u) => `ship-stuck:${b.slug}:${day}:${u}`, "SHIPPING_STUCK", shippingStuckText(b.name, list, link), now)).sent;
     }
   }
   return total;

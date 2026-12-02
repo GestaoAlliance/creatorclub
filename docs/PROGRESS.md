@@ -323,6 +323,40 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-415 — 2026-12-02 — WhatsApp da equipe: motivo da falha e nova tentativa (D-TEAMWAFAIL)
+
+- Prevenção (o resumo de 02/12 chegou a todos; a suspeita de falha veio de uma leitura errada): quando o WhatsApp
+  recusava um aviso da equipe, o motivo não ficava em lugar nenhum e o resumo do dia não tentava de novo.
+- `src/lib/notifications/team-whatsapp.ts` (`sendTeamWhatsApp`, `waitingRetry`): a recusa grava `User.whatsappErrorAt`
+  e `whatsappError` (com o que o n8n devolver); a próxima tentativa para a pessoa espera 30 min; o envio certo apaga.
+  Usado no financeiro (aviso de saque e resumo do dia), envios, estoque e resumo semanal. O resumo do dia volta a ser
+  montado só para quem já recebeu o e-mail e ainda não o WhatsApp. Migração `20261216090000_team_whatsapp_error`.
+- Equipe: selo "WhatsApp falhou" na lista e aviso com o motivo na pessoa; o campo do WhatsApp aparece também para
+  Pagamento e Envio; trocar o número apaga o motivo.
+- Nada antigo é reenviado; nada vai para creators.
+- Teste `test/integration/ugc-videos.test.ts` falha também sem esta mudança (depende da data de hoje); fica para
+  corrigir à parte.
+
+### CP-414 — 2026-12-02 — 10 envios da Botanika subidos ao Olist; conferência do fechamento
+
+- Álvaro cadastrou o custo do Whey 455 g Cappuccino e Sem Sabor e liberou os 5 de 05/11. Sincronia de produtos
+  rodada à mão; jobs `olist-order` reabertos (5 com erro) e criados (5 de 05/11), AuditLog `shipment.olist_resend`.
+  Os 10 pedidos entraram no Olist.
+- Fechamento de 01/12: 22 avisos de comissão liberada saíram por e-mail (15 Botanika, 7 VermeFree).
+- Resumo do financeiro de 02/12 (09h): chegou por WhatsApp e e-mail para as 3 pessoas com telefone, inclusive a conta
+  Financeiro (a primeira conferência leu errado; corrigido no CP-415). A correção D-TEAMPHONE funcionou.
+
+### CP-413 — 2026-12-01 — Envios parados da Botanika levantados (nada mudado)
+
+- 5 envios com erro no Olist (Alicia Smill, Naiana, Lucca, Gabriela Arcoverde, Clesiane): Whey Balance 455 g
+  Cappuccino e Sem Sabor sem custo na Shopify (o pedido de bonificação vai a preço de custo). Também sem custo: Whey
+  910 g Chocolate e Kit Whey + Creatina + Taurato. Decisão: a equipe cadastra o custo; depois, sincronizar produtos e
+  reabrir os jobs `olist-order:<envio>` (o job não tenta de novo sozinho).
+- 5 envios aprovados em 05/11 nunca foram ao Olist (Bruna Schettino, Carolina Schneider, Joselito, Luiza Espir,
+  Julia Colares): aprovados antes do envio automático entrar no ar, sem job. Decisão: perguntar ao Álvaro se saíram
+  por fora antes de criar os pedidos.
+- 16 pedidos aguardando aprovação da Gestão em Envios (mais antigo de 24/11); pausa de produtos desligada.
+
 ### CP-412 — 2026-12-01 — Ficha de teste da Vanessa encerrada + ninguém aprova a própria inscrição (D-SELFAPPROVE)
 
 - Caso: a Vanessa (equipe) recebeu no WhatsApp "Você está perto de liberar sua comissão". A inscrição de teste dela na

@@ -14,7 +14,7 @@ import { InviteForm } from "./invite-form";
 export const ROLE_LABEL: Record<string, string> = { SUPER_ADMIN: "Super admin", GESTAO: "Gestão", ENVIO: "Envio", PAGAMENTO: "Pagamento", HUNTER: "Hunter", TIKTOK: "TikTok", VIEWER: "Leitura" };
 const ROLE_ORDER = ["SUPER_ADMIN", "GESTAO", "PAGAMENTO", "ENVIO", "VIEWER", "HUNTER", "TIKTOK"] as const;
 
-type User = { id: string; name: string; email: string; phone: string | null; lastSeenAt: string | null; roleGrants: { id: string; role: string; brandId: string | null }[] };
+type User = { id: string; name: string; email: string; phone: string | null; lastSeenAt: string | null; whatsappError: { at: string; why: string } | null; roleGrants: { id: string; role: string; brandId: string | null }[] };
 type Invite = { id: string; name: string; email: string | null; role: string; brands: string; expires: string; emailed: boolean };
 
 const ago = (iso: string | null) => {
@@ -85,6 +85,7 @@ export function TeamBoard({ users, invites, brands, me, matrix }: { users: User[
                     {u.roleGrants.map((g) => <span key={g.id} className="rounded-full bg-stone-500/10 px-2 py-0.5 text-[11px] font-medium text-stone-700 dark:text-stone-200">{ROLE_LABEL[g.role]} · {brandName(g.brandId)}</span>)}
                   </span>
                 </span>
+                {u.whatsappError && <span title="O WhatsApp recusou os avisos" className="shrink-0 rounded-full bg-red-500/12 px-2 py-0.5 text-[11px] font-medium text-red-800 dark:text-red-300">WhatsApp falhou</span>}
                 <span className="hidden shrink-0 text-xs text-stone-500 @xl:block">{ago(u.lastSeenAt)}</span>
               </button>
             </li>
@@ -137,7 +138,18 @@ export function TeamBoard({ users, invites, brands, me, matrix }: { users: User[
             <div className="flex flex-col gap-1.5"><span className="text-[11px] font-medium uppercase tracking-wide text-stone-500">Dar papel em outra marca</span><GrantForm userId={open.id} brands={brands} /></div>
           )}
           <AccessBox userId={open.id} lastSeenAt={open.lastSeenAt} canReset={open.id !== me} name={open.name} phone={open.phone} loginEmail={open.email} />
-          {open.roleGrants.some((g) => g.role === "GESTAO" || g.role === "SUPER_ADMIN") && <PhoneForm userId={open.id} phone={open.phone} />}
+          {/* D-TEAMWAFAIL: o WhatsApp recebe os avisos da Gestão, do financeiro (Pagamento) e de envios e estoque (Envio). */}
+          {open.roleGrants.some((g) => ["GESTAO", "SUPER_ADMIN", "PAGAMENTO", "ENVIO"].includes(g.role)) && (
+            <div className="flex flex-col gap-1.5">
+              {open.whatsappError && (
+                <p role="alert" className="rounded-2xl bg-red-500/10 px-3 py-2 text-sm text-red-800 dark:text-red-300">
+                  O WhatsApp não recebeu os avisos em {open.whatsappError.at}. Confira o número abaixo (com DDD); o sistema tenta de novo a cada 30 minutos.
+                  {open.whatsappError.why && <span className="mt-1 block text-xs opacity-80">Motivo: {open.whatsappError.why}</span>}
+                </p>
+              )}
+              <PhoneForm userId={open.id} phone={open.phone} />
+            </div>
+          )}
           {open.id !== me && (
             <form action={disableUserAction} onSubmit={(e) => { if (!confirm(`Remover ${open.name} da equipe? Ela perde o acesso ao painel.`)) e.preventDefault(); }} className="border-t border-stone-200/70 pt-4 dark:border-white/10">
               <input type="hidden" name="id" value={open.id} />
