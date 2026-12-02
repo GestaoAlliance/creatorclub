@@ -333,8 +333,8 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
   (sessão própria ou senha conferida); sem login, a conta continua sem mudar. Teste em
   `test/integration/signup.test.ts`.
 - Produção: nome da mãe da Damaris gravado a partir da inscrição de 30/11 (AuditLog `account.mother_name`, por Pedro).
-  Mesmo caso, ainda não corrigido (aguarda o responsável): Bianca Bragaglia (Botanika, 11/11, recusada) e Kamilla
-  Lopes (VermeFree, 02/12, esperando aprovação).
+  Mesmo caso, também gravados com o OK do responsável: Bianca Bragaglia (Botanika, 11/11) e Kamilla Lopes (VermeFree,
+  02/12).
 
 ### CP-415 — 2026-12-02 — WhatsApp da equipe: motivo da falha e nova tentativa (D-TEAMWAFAIL)
 
