@@ -172,6 +172,9 @@ export async function submitSignup(
         if (campaignTag || heardFrom) await tx.creatorApplication.update({ where: { id: app.id }, data: { campaignTag, heardFrom } });
         // Sem senha ainda (ex.: importada): vira também o pedido do link de acesso (D-ACCESSREQ) para a equipe.
         if (!joining.userId) await tx.creatorAccount.update({ where: { id: joining.id }, data: { accessRequestedAt: now } });
+        // D-JOINMOTHER: o nome da mãe digitado aqui (CPF, cartão Alelo) completa a conta; o que ela já tem não é trocado.
+        // Só quem provou ser a dona (sessão ou senha conferida acima); sem login, quem só sabe o e-mail não grava na conta.
+        if (acc.motherName && joining.userId) await tx.creatorAccount.updateMany({ where: { id: joining.id, motherName: null }, data: { motherName: acc.motherName } });
         await tx.auditLog.create({
           data: { brandId: brand.id, actorType: "SYSTEM", actorId: "signup:other-brand", action: "signup.other_brand", entity: "CreatorApplication", entityId: app.id, after: { accountId: joining.id, coupon: acc.coupon } },
         });

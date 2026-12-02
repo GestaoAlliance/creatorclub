@@ -259,6 +259,27 @@ describe("cadastro de creator com conta (D-SIGNUPACCOUNT, banco real)", () => {
     expect(await prisma.creatorApplication.count({ where: { brandId: b.brand.id, accountId: a.account.id } })).toBe(1);
   });
 
+  it("D-JOINMOTHER: quem entra em outra marca e informa o nome da mãe completa a conta; o que já existe não é trocado", async () => {
+    const a = await seedBrand(prisma);
+    const b = await seedBrand(prisma);
+    const c = await seedBrand(prisma);
+    const userId = randomUUID();
+    await prisma.user.create({ data: { id: userId, email: `${userId}@x.com`, name: "D" } });
+    await prisma.creatorAccount.update({ where: { id: a.account.id }, data: { cpf: cpf(), userId, phone: "(11) 91234-5678", instagram: "damaris.exemplo", birthDate: new Date("1990-01-10"), addrZip: "01310100", addrStreet: "Avenida Paulista", addrNumber: "1000", addrDistrict: "Bela Vista", addrCity: "São Paulo", addrState: "SP" } });
+    const { auth } = fakeAuth();
+    const now = new Date("2026-11-30T12:00:00Z");
+    const join = async (slug: string, motherName: string, ip: string) => {
+      const pre = (await joinPrefill(prisma, userId, slug))!;
+      if (pre.status !== "join") throw new Error("esperava join");
+      return submitSignup(prisma, { brandSlug: slug, values: { ...pre.values, payoutAs: "Pessoa física (CPF)", motherName, coupon: `M${letters()}` }, password: "", honeypot: "", hunterCode: null, ip, sessionUserId: userId }, auth, now);
+    };
+    expect(await join(b.brand.slug, "Maria da Silva Exemplo", "9.9.8.1")).toMatchObject({ ok: true });
+    expect((await prisma.creatorAccount.findUniqueOrThrow({ where: { id: a.account.id } })).motherName).toBe("Maria da Silva Exemplo");
+    // Já tem: outra inscrição não troca.
+    expect(await join(c.brand.slug, "Outra Pessoa Qualquer", "9.9.8.2")).toMatchObject({ ok: true });
+    expect((await prisma.creatorAccount.findUniqueOrThrow({ where: { id: a.account.id } })).motherName).toBe("Maria da Silva Exemplo");
+  });
+
   it("D-ACCESSREQ: convites em massa só para quem não tem senha e tem e-mail real, com a mensagem do WhatsApp", async () => {
     const a = await seedBrand(prisma);
     const gestao = await userWith("GESTAO", a.brand.id);
