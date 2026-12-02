@@ -323,6 +323,19 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-416 — 2026-12-02 — Nome da mãe de quem entra em outra marca (D-JOINMOTHER)
+
+- Caso: o arquivo do cartão Alelo da Botanika não sai porque nenhuma das 11 creators de CPF tem o nome da mãe. Motivos:
+  10 entraram antes de 06/11 (o campo não existia; 5 vieram da planilha antiga ou da Central, sem nascimento também) e
+  o pedido no portal é só lembrete. A Damaris preencheu em 30/11, mas o cadastro de "entrar em outra marca"
+  (D-JOINBRAND) não copiava o nome da mãe para a conta já existente: erro nosso.
+- Código: `submitSignup` completa `motherName` da conta quando ela ainda não tem, só para quem provou ser a dona
+  (sessão própria ou senha conferida); sem login, a conta continua sem mudar. Teste em
+  `test/integration/signup.test.ts`.
+- Produção: nome da mãe da Damaris gravado a partir da inscrição de 30/11 (AuditLog `account.mother_name`, por Pedro).
+  Mesmo caso, ainda não corrigido (aguarda o responsável): Bianca Bragaglia (Botanika, 11/11, recusada) e Kamilla
+  Lopes (VermeFree, 02/12, esperando aprovação).
+
 ### CP-415 — 2026-12-02 — WhatsApp da equipe: motivo da falha e nova tentativa (D-TEAMWAFAIL)
 
 - Prevenção (o resumo de 02/12 chegou a todos; a suspeita de falha veio de uma leitura errada): quando o WhatsApp
