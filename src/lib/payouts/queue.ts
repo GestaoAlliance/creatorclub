@@ -8,6 +8,8 @@ import type { PayRow } from "./month-board";
  */
 export type QueueStage = "conferir" | "pedir" | "aprovar" | "pagar" | "pago";
 export const QUEUE_STAGES: readonly QueueStage[] = ["conferir", "pedir", "aprovar", "pagar", "pago"];
+// D-PAYQUEUE + pedido da Vanessa (2026-11-23): "Saque não solicitado" (o nome antigo confundia com pedido de produto).
+export const STAGE_LABEL: Record<QueueStage, string> = { conferir: "Conferir", pedir: "Saque não solicitado", aprovar: "Aprovar", pagar: "Pagar", pago: "Pagos" };
 
 export type QueueItem = {
   key: string;

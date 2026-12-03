@@ -323,6 +323,24 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-419 — 2026-12-03 — Relatórios em Excel para o financeiro (D-REPORTS)
+
+- Pedido do Sr. Guilherme: relatórios para extrair (ranking de creators, top produtos com cupom, pagamentos de todas
+  as etapas com detalhamento, ficha completa das creators). Respostas do responsável: Excel (.xlsx); ficha com tudo
+  conforme a permissão; pagamentos em 2 abas.
+- `src/lib/xlsx.ts`: várias abas (`buildXlsxBook`) e coluna de valor em reais (`{ brl: centavos }`, formato R$).
+- Pagamentos CNPJ/CPF: botão "Planilha (Excel)" sempre à vista; `payReportSheets` (`src/lib/payouts/report.ts`) monta
+  todas as etapas da fila (pagos do período) pelas mesmas funções da tela; aba "Detalhamento" com a conta de cada
+  creator (a gravada no pedido; sem pedido, a de agora, que soma o valor da etapa). Pix de antes do Creator Club e
+  saques antigos sem conta gravada ficam sem detalhe.
+- Vendas: botão no ranking e em Produtos → `/admin/vendas/planilha` (abas "Ranking de creators" com os filtros e a
+  ordem da tela, `sortRanking` compartilhado, e "Top produtos (cupom creator)").
+- Creators: "Planilha (Excel)" das creators da lista (filtros da tela) e das marcadas → `/admin/creators/planilha`
+  (`creatorsReportSheet`): números com `money.view`, CPF/CNPJ/Pix/regime/mãe com `personal.fiscal`, endereço com
+  `personal.address`; Envio não baixa (não vê a lista).
+- Testes: `test/xlsx.test.ts`, `test/sales-export.test.ts`, `test/integration/creators-report.test.ts` e
+  `test/integration/pay-flow.test.ts`. Unitários 430, integração 393 passando. Capturas com dados de teste.
+
 ### CP-418 — 2026-12-02 — Regra "conferir antes de afirmar" no CLAUDE.md; saldo da Julia conferido
 
 - Dia com informações erradas passadas à equipe (16 pedidos que eram 20; WhatsApp do financeiro "falhou" e não

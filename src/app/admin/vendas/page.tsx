@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowUpRight, Minus, Search as SearchIcon } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Download, Minus, Search as SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SalesChart } from "@/components/portal/sales-chart";
@@ -14,6 +14,7 @@ import { can } from "@/lib/auth/permissions";
 import { currentActor } from "@/lib/auth/current";
 import { db } from "@/lib/db";
 import { productReport } from "@/lib/reports/products";
+import { sortRanking } from "@/lib/reports/sales-export";
 import { staffContext } from "@/lib/staff/context";
 import { staffDashboard, type DashCategory } from "@/lib/staff/dashboard";
 import { baseHealth } from "@/lib/staff/insights";
@@ -68,15 +69,7 @@ export default async function SalesRankingPage({ searchParams }: { searchParams:
   const k = d.kpis;
   const phrase = periodPhrase(pickPeriod(period.key ?? null, today));
   const ordem = SORTS.find(([v]) => v === sp.ordem)?.[0] ?? "vendas";
-  const q = (sp.q ?? "").trim().toLowerCase();
-  const rows = d.ranking
-    .filter((r) => !q || r.name.toLowerCase().includes(q) || (r.instagram ?? "").toLowerCase().includes(q))
-    .sort((a, b) =>
-      ordem === "comissao" ? b.commissionCents - a.commissionCents
-      : ordem === "pedidos" ? b.orders - a.orders
-      : ordem === "ticket" ? b.ticketCents - a.ticketCents
-      : ordem === "variacao" ? (b.salesCents - b.beforeCents) - (a.salesCents - a.beforeCents)
-      : b.salesCents - a.salesCents);
+  const rows = sortRanking(d.ranking, ordem, sp.q ?? "");
   const keep = (extra: Record<string, string>) => {
     const u = new URLSearchParams();
     if (period.key) u.set("p", period.key);
@@ -139,6 +132,10 @@ export default async function SalesRankingPage({ searchParams }: { searchParams:
             </select>
             <button className={ui.btnSm}>Aplicar</button>
             {(sp.q || category || ordem !== "vendas") && <Link href={keep({ q: "", tipo: "", ordem: "" })} className={`${ui.link} text-sm`}>Limpar</Link>}
+            {/* D-REPORTS: Excel com o ranking (filtros e ordem da tela) e os produtos mais vendidos com cupom de creator. */}
+            <a href={keep({}).replace("/admin/vendas", "/admin/vendas/planilha")} className={`${ui.ghostSm} ml-auto`} title="Excel com o ranking de creators e os produtos mais vendidos com cupom de creator, do período escolhido">
+              <Download className="size-3.5" />Planilha (Excel)
+            </a>
           </form>
         </header>
         {rows.length === 0 ? (

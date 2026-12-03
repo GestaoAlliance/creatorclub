@@ -4,6 +4,7 @@ import { loadActor } from "@/lib/auth/actor";
 import { portalContext } from "@/lib/portal/context";
 import { payMonthBoard, payRowsCsv } from "@/lib/payouts/month-board";
 import { payMonthly } from "@/lib/payouts/monthly";
+import { payReportSheets } from "@/lib/payouts/report";
 import { approveWithdrawal, payWithdrawals } from "@/lib/withdrawals/decide";
 import { requestWithdrawalWithReceipt } from "@/lib/withdrawals/request";
 import { commissionEntry, expectDbError, seedBrand, testClient, markChecked } from "./fixtures";
@@ -39,6 +40,12 @@ describe("Pagamentos CNPJ/CPF por mês da comissão (D-PAYFLOW, banco real)", ()
     expect(b.waiting).toEqual([expect.objectContaining({ id: a.creator.id, nfCents: 3_000, commissionCents: 0 })]);
     expect((await payMonthBoard(prisma, pag, a.brand.id, "CNPJ", "aprovar", null, IN_WINDOW)).waiting).toEqual([]);
 
+    // D-REPORTS: sem pedido, a conta é a de agora e o total do detalhe é o valor da etapa.
+    const before = await payReportSheets(prisma, pag, a.brand.id, "CPF", null, IN_WINDOW);
+    const item = before[0]!.rows.slice(1, -1).find((x) => x[2] === "Maria Exemplo da Silva")!;
+    expect(item[9]).toEqual({ brl: 3_000 });
+    expect(before[1]!.rows.slice(1)).toEqual([["Maria Exemplo da Silva", item[1], "Comissão de setembro", "09/2026", { brl: 3_000 }], ["Maria Exemplo da Silva", item[1], "Total", null, { brl: 3_000 }]]);
+
     const ctx = await portalContext(prisma, (await loadActor(prisma, userId))!, a.brand.slug);
     const r = await requestWithdrawalWithReceipt(prisma, ctx, { actorUserId: userId, requestId: randomUUID(), amountCents: 3_000, fullName: "Maria Exemplo da Silva", cpf: "529.982.247-25", accept: true }, IN_WINDOW);
     const w = await prisma.withdrawal.findUniqueOrThrow({ where: { id: r.withdrawalId } });
@@ -49,6 +56,13 @@ describe("Pagamentos CNPJ/CPF por mês da comissão (D-PAYFLOW, banco real)", ()
     expect(b.waiting).toEqual([]);
     expect(b.rows).toEqual([expect.objectContaining({ name: "Maria Exemplo da Silva", nfCents: 3_000, commissionCents: 0, rateBps: 1500, diff: [{ label: "comissão de setembro", cents: 3_000 }], canApprove: true })]);
     expect(b.stages.aprovar).toMatchObject({ count: 1, cents: 3_000 });
+
+    // D-REPORTS: o Excel traz a etapa da fila e a conta gravada no pedido.
+    let sheets = await payReportSheets(prisma, pag, a.brand.id, "CPF", null, IN_WINDOW);
+    expect(sheets.map((x) => x.name)).toEqual(["Pagamentos", "Detalhamento"]);
+    expect(sheets[0]!.rows[0]).toContain("Etapa");
+    expect(sheets[0]!.rows.slice(1, -1)).toEqual([expect.arrayContaining(["Conferir", "Maria Exemplo da Silva", "10/2026", { brl: 3_000 }, "Não conferido"])]);
+    expect(sheets[1]!.rows.slice(1)).toEqual([["Maria Exemplo da Silva", "Conferir", "Comissão de setembro", "09/2026", { brl: 3_000 }], ["Maria Exemplo da Silva", "Conferir", "Total", null, { brl: 3_000 }]]);
 
     // D-PAYCHECK: sem conferir não aprova; a conferência grava o valor (vendas × % = R$ 0 em outubro, a nota é setembro).
     await expect(approveWithdrawal(prisma, gestao, w.id, IN_WINDOW)).rejects.toThrow(/Confira o valor antes de aprovar/);
@@ -64,6 +78,12 @@ describe("Pagamentos CNPJ/CPF por mês da comissão (D-PAYFLOW, banco real)", ()
     b = await payMonthBoard(prisma, pag, a.brand.id, "CPF", "realizados", { from: "2026-10-01", to: "2026-11-21" }, T("2026-11-21T12:00:00Z"));
     expect(b.rows.map((x) => [x.legacy, x.nfCents, x.paidDay, x.paidBy, x.month])).toEqual([[false, 3_000, "2026-11-20", "Guilherme", "2026-10"], [true, 1_000, "2026-10-05", null, null]]);
     expect(b.stages.realizados).toMatchObject({ count: 2, cents: 4_000 });
+    sheets = await payReportSheets(prisma, pag, a.brand.id, "CPF", { from: "2026-10-01", to: "2026-11-21" }, T("2026-11-21T12:00:00Z"));
+    const pagos = sheets[0]!.rows.slice(1, -1).filter((x) => x[1] === "Pagos");
+    expect(pagos.map((x) => [x[2], x[9], x[14]])).toEqual([["Maria Exemplo da Silva", { brl: 3_000 }, T("2026-11-20T00:00:00Z")], ["Maria Exemplo da Silva", { brl: 1_000 }, T("2026-10-05T00:00:00Z")]]);
+    expect(sheets[0]!.rows.at(-1)).toEqual(expect.arrayContaining(["Total"]));
+    // O Pix de antes do Creator Club não tem conta; o pago traz a conta gravada no pedido.
+    expect(sheets[1]!.rows.filter((x) => x[1] === "Pagos")).toEqual([["Maria Exemplo da Silva", "Pagos", "Comissão de setembro", "09/2026", { brl: 3_000 }], ["Maria Exemplo da Silva", "Pagos", "Total", null, { brl: 3_000 }]]);
     b = await payMonthBoard(prisma, pag, a.brand.id, "CPF", "realizados", { from: "2026-11-01", to: "2026-11-21" }, T("2026-11-21T12:00:00Z"));
     expect(b.rows.map((x) => x.nfCents)).toEqual([3_000]);
     expect(b.stages.realizados).toMatchObject({ count: 1, cents: 3_000 });

@@ -4,38 +4,17 @@ import { Download, KeyRound, MessageCircle, Tag, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ui } from "@/components/ui/styles";
-import { CREATOR_CATEGORY_LABEL, creatorsCsv, dayKey, fillMessage, TEAM_MESSAGE_MAX } from "@/domain";
+import { fillMessage, TEAM_MESSAGE_MAX } from "@/domain";
 import { bulkInviteAction, bulkMessageAction, bulkTagAction, type BulkInviteState, type BulkResult } from "./actions";
 import type { Row } from "./list";
 
 type Panel = "" | "message" | "tag" | "invite";
 
-/** Baixa as marcadas em planilha (dados que a pessoa já vê na lista). */
-function download(rows: Row[], brandSlug: string) {
-  const csv = creatorsCsv(
-    rows.map((r) => ({
-      name: r.name,
-      status: r.statusLabel,
-      categories: r.categories.map((k) => CREATOR_CATEGORY_LABEL[k]),
-      coupon: r.coupon,
-      instagram: r.instagram,
-      tiktok: r.tiktok,
-      phone: r.phone,
-      email: r.email,
-      city: r.city,
-      state: r.state,
-      tags: r.tags.map((t) => t.name),
-      stats: r.stats,
-      lastSaleDay: r.lastOrder?.day ?? null,
-      joinedDay: dayKey(new Date(r.joinedAt), "America/Sao_Paulo"),
-    })),
-  );
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `creators-${brandSlug}-${dayKey(new Date(), "America/Sao_Paulo")}.csv`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+/** D-REPORTS: baixa a ficha completa das marcadas em Excel (cada bloco conforme a permissão de quem baixa). */
+function download(rows: Row[]) {
+  const p = new URLSearchParams(window.location.search).get("p");
+  const q = new URLSearchParams({ ids: rows.map((r) => r.id).join(","), ...(p ? { p } : {}) });
+  window.location.href = `/admin/creators/planilha?${q.toString()}`;
 }
 
 /**
@@ -176,7 +155,7 @@ export function BulkBar({ picked, onClear, tags, brandSlug, onInvites }: { picke
             {tab("message", "Mensagem", MessageCircle)}
             {tab("tag", "Tag", Tag)}
             {tab("invite", "Convite", KeyRound)}
-            <button type="button" onClick={() => download(picked, brandSlug)} aria-label="Planilha" title="Baixar planilha das marcadas" className="bulk-btn">
+            <button type="button" onClick={() => download(picked)} aria-label="Planilha" title="Baixar a ficha completa das marcadas (Excel)" className="bulk-btn">
               <Download className="size-4" />
               <span className="hidden sm:inline">Planilha</span>
             </button>

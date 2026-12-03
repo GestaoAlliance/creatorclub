@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowUpRight, TriangleAlert } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Download, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { M } from "@/components/staff/dashboard-view";
@@ -71,6 +71,12 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
               </nav>
               <PeriodPicker value={period.key ?? ""} today={dayKey(new Date(), timezone)} tone="brand" />
               <span className="rounded-full bg-white/90 text-stone-900"><HideValuesToggle /></span>
+              {/* D-REPORTS: o mesmo Excel da tela de Vendas (aba "Top produtos (cupom creator)" + ranking de creators). */}
+              {scope === "creators" && (
+                <a href={`/admin/vendas/planilha${qs(sp, { ver: "" })}`} className="inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1.5 text-xs font-medium text-stone-900" title="Excel com os produtos mais vendidos com cupom de creator e o ranking de creators">
+                  <Download className="size-3.5" />Planilha (Excel)
+                </a>
+              )}
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 @3xl:grid-cols-4">
