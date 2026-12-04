@@ -27,6 +27,11 @@ export const NOTICE_TOPIC: Record<NoticeKind, NoticeTopic> = {
   PARTNERSHIP_ACTIVE: "account",
   CONTRACT_ENDING: "account",
   PIX_CHANGED: "money",
+  LADDER_UP: "sales",
+  LADDER_DOWN: "sales",
+  LADDER_PASSED: "sales",
+  LADDER_POSITION_UP: "sales",
+  LADDER_CLOSE: "sales",
 };
 
 export const noticeTopic = (kind: string): NoticeTopic => NOTICE_TOPIC[kind as NoticeKind] ?? "account";

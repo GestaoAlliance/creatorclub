@@ -1,8 +1,9 @@
 import type { PrismaClient, ReleaseBasis } from "@/generated/prisma/client";
-import { accumulatedSales, dayKey, isUgcOnly, monthKey, noticeEmail, notices, releaseMinFor, type Notice } from "@/domain";
+import { accumulatedSales, dayKey, isUgcOnly, monthKey, noticeEmail, notices, PORTAL_ONLY_NOTICE_KINDS, releaseMinFor, type Notice } from "@/domain";
 import { creatorBalance, releaseAmountsByMonth, releasedThroughFor } from "@/lib/commission/release";
 import { dayOf } from "@/lib/creators/contract";
 import { idleFor } from "@/lib/creators/idle";
+import { ladderDailyNotices } from "@/lib/ladder";
 import type { EmailSender } from "@/lib/email/sender";
 import { configuredOrigin } from "@/lib/site";
 import { FAKE_EMAIL_DOMAIN } from "@/lib/import/legacy";
@@ -112,6 +113,9 @@ async function brandNotices(
     if (left > 0 && left <= CONTRACT_WARN_DAYS) push(c.id, notices.contractEnding(endDay));
   }
 
+  // D-LADDER: posição no ranking e "falta pouco" (só no sininho).
+  out.push(...(await ladderDailyNotices(prisma, brand, now)));
+
   return notify(prisma, out);
 }
 
@@ -132,6 +136,8 @@ export async function emailPendingNotices(
     // M2.2 (D-WHATSAPP): marca com WhatsApp ligado avisa no portal e no WhatsApp, sem e-mail.
     where: {
       emailedAt: null,
+      // D-LADDER: avisos só do sininho não saem por e-mail.
+      kind: { notIn: [...PORTAL_ONLY_NOTICE_KINDS] },
       createdAt: { gte: new Date(now.getTime() - DAY) },
       creator: { account: { email: { not: { endsWith: FAKE_EMAIL_DOMAIN } } } },
       // D-CONTRACTFLOW: "parceria ativa" vai também por e-mail. D-WHATSAPPFALLBACK: aviso que o WhatsApp não entregou
