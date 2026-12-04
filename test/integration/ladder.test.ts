@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { loadActor } from "@/lib/auth/actor";
-import { ladderBoard, LadderError, reviewLadderMonth, runDueLadderReviews, saveLadderTiers, setLadderLevel } from "@/lib/ladder";
+import { ladderBoard, LadderError, portalLadder, publicName, reviewLadderMonth, runDueLadderReviews, saveLadderTiers, setLadderLevel } from "@/lib/ladder";
 import { ladderHistorySheet, ladderNowSheet } from "@/lib/ladder/report";
 import { expectDbError, seedBrand, testClient } from "./fixtures";
 
@@ -132,5 +132,32 @@ describe("Escada (D-LADDER, banco real)", () => {
     await reviewLadderMonth(prisma, b.brand.id, "2026-12");
     const hist = await ladderHistorySheet(prisma, b.brand.id, board.tiers);
     expect(hist.rows[1]).toEqual(["12/2026", "Ana", { brl: 260_000 }, 1, 1, "Sem nível", "Bronze", "Bronze", null]);
+  });
+
+  it("portal: o nível e quanto falta dela; das outras só nome e posição; UGC e desligada fora", async () => {
+    const b = await revitaLike();
+    const ana = await b.creator("Ana Maria Souza");
+    const bia = await b.creator("Bia");
+    const cris = await b.creator("Cris Lima");
+    const ugc = await b.creator("Duda UGC", ["UGC"]);
+    await b.sale(ana, 260_000, "2026-12-05T15:00:00Z");
+    await b.sale(bia, 90_000, "2026-12-06T15:00:00Z");
+    const ctx = (id: string, extra: Partial<{ ugcOnly: boolean; status: string }> = {}) => ({ creatorId: id, brand: { id: b.brand.id }, ugcOnly: false, status: "ACTIVE", ...extra });
+    const dec = new Date("2026-12-20T12:00:00Z");
+    const l = (await portalLadder(prisma, ctx(bia), dec))!;
+    expect(l).toMatchObject({ level: null, reviewed: false, position: 2, ranked: 2, notYet: 2, salesCents: 90_000, reached: null, projected: null, firstReviewDay: "2027-01-01", nextReviewDay: "2027-01-01" });
+    expect(l.next).toMatchObject({ key: "BRONZE", missingCents: 10_000 });
+    expect(l.close).toBe(true);
+    expect(l.ranking).toEqual([{ position: 1, name: "Ana S.", id: ana, me: false }, { position: 2, name: "Bia", id: bia, me: true }]);
+    // Nenhum valor das outras sai para o portal.
+    expect(JSON.stringify(l)).not.toContain("260000");
+    expect(await portalLadder(prisma, ctx(ugc, { ugcOnly: true }), dec)).toBeNull();
+    expect(await portalLadder(prisma, ctx(ugc), dec)).toBeNull(); // só UGC: fora da Escada
+    expect(await portalLadder(prisma, ctx(cris, { status: "DEACTIVATED" }), dec)).toBeNull();
+    // Depois da revisão: Ana Prata; em janeiro ainda sem venda, falta para manter.
+    await reviewLadderMonth(prisma, b.brand.id, "2026-12");
+    const jan = (await portalLadder(prisma, ctx(ana), new Date("2027-01-10T12:00:00Z")))!;
+    expect(jan).toMatchObject({ level: "PRATA", reviewed: true, position: null, keepMissingCents: 250_000, lastMove: { move: "subiu", from: null } });
+    expect(publicName("  Maria  da Silva ")).toBe("Maria S.");
   });
 });

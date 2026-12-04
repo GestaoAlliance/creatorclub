@@ -8,8 +8,8 @@
 - **Fase atual:** as 3 marcas no ar em `creatorclub.app.br`. Botanika pagando pelo Creator Club desde novembro
   (conferência dos saques, D-PAYCHECK; pedidos de produtos pausados, D-PRODUCTPAUSE). Seletor de tempo em todas as
   telas da equipe (D-PERIODPICK).
-- **Próxima tarefa:** Escada parte 2 (cartão e ranking no portal da creator, D-LADDER), depois do OK nas capturas do
-  PR da parte 1. Em espera (2026-11-25), aguardando respostas:
+- **Próxima tarefa:** Escada parte 3 (avisos no sininho e WhatsApp do dia 1º, D-LADDER), depois do OK nas capturas
+  do PR da parte 2. Em espera (2026-11-25), aguardando respostas:
   1. **Botanika, contrato com 4 assinaturas** (influencer + Sigismundo pela Botanika + Vanessa e Guilherme testemunhas):
      confirmar e-mails/CPF, se a parceria começa na assinatura da creator ou só depois dos 4, regra dos produtos
      ("mês fechado") e o "Saque pago" (Pix cai no dia útil seguinte). Contratos antigos: em aberto. Preparar por marca
@@ -323,6 +323,19 @@ E9 Corte.
 Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e-97e8-dc11dbe57f52
 
 ## Checkpoints (mais recente primeiro)
+
+### CP-422 — 2026-12-04 — Escada, parte 2: a Escada no portal da creator (D-LADDER)
+
+- Início do portal: cartão **Sua Escada** (nível, posição no ranking do mês, barra até o próximo nível ou, se as
+  vendas estão abaixo do nível que ela tem, quanto falta para manter). Abre a página nova `/portal/[marca]/escada`:
+  nível e última mudança, vendas e posição, os níveis com os benefícios, o ranking do mês e "Como funciona".
+- Privacidade (opção B): no ranking só primeiro nome, inicial do sobrenome e posição; o valor de cada uma não sai para
+  o navegador das outras (teste confere). Ninguém é escondido; quem ainda não vendeu aparece como contagem.
+- Antes da 1ª revisão (01/01/2027) todas veem "Sem nível" e a frase com o nível que teriam com as vendas de hoje.
+- Cada marca tem a sua Escada: a creator de mais de uma marca vê a de cada uma ao trocar de marca (o portal já é por
+  marca); a página avisa isso. UGC (só UGC) e desligadas não veem a Escada.
+- `portalLadder` e `publicName` em `src/lib/ladder/`; teste de integração novo em `test/integration/ladder.test.ts`.
+- Próxima: parte 3, avisos (sininho e WhatsApp do dia 1º).
 
 ### CP-421 — 2026-12-04 — Escada de Crescimento, parte 1: regra, revisão do dia 1º e tela da equipe (D-LADDER)
 

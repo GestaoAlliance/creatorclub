@@ -246,3 +246,60 @@ export async function saveLadderTiers(prisma: PrismaClient, actor: Actor | null,
     await tx.auditLog.create({ data: { brandId, actorType: "USER", actorId: actor.userId, action: "ladder.tiers_saved", entity: "Brand", entityId: brandId, before: { tiers: before }, after: { tiers: clean } } });
   });
 }
+
+/** Nome mostrado às outras creators: primeiro nome e a inicial do último (privacidade: nunca o valor). */
+export function publicName(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1]![0]!.toUpperCase()}.` : (parts[0] ?? name);
+}
+
+/**
+ * Escada no portal (D-LADDER, parte 2): o nível dela, quanto falta, a posição e o ranking da marca. Das outras só
+ * nome e posição, nunca o valor. Cada marca tem a sua Escada (o portal já é por marca). null: fora da Escada (UGC,
+ * desligada, marca sem Escada ou faixas incompletas).
+ */
+export async function portalLadder(prisma: PrismaClient, ctx: { creatorId: string; brand: { id: string }; ugcOnly: boolean; status: string }, now = new Date()) {
+  if (ctx.ugcOnly || ctx.status === "DEACTIVATED") return null;
+  const brand = await prisma.brand.findUniqueOrThrow({ where: { id: ctx.brand.id }, select: { timezone: true, ladderFrom: true } });
+  if (!brand.ladderFrom) return null;
+  const tiers = await ladderTiers(prisma, ctx.brand.id);
+  if (tiersProblem(tiers)) return null;
+  const tz = brand.timezone;
+  const month = monthKey(now, tz);
+  const closed = lastClosedMonth(now, tz);
+  const [{ creators, sales }, mine] = await Promise.all([
+    ladderMonthSales(prisma, ctx.brand.id, month, tz),
+    prisma.ladderMonth.findUnique({ where: { creatorId_month: { creatorId: ctx.creatorId, month: closed } }, select: { level: true, previousLevel: true } }),
+  ]);
+  const me = sales.get(ctx.creatorId);
+  if (!me) return null;
+  const level = (mine?.level ?? null) as LadderLevelKey;
+  const positions = rankPositions([...sales.values()]);
+  const progress = monthProgress(level, me.salesCents, tiers);
+  const names = new Map(creators.map((c) => [c.id, c.account.name]));
+  const ranking = [...positions.entries()]
+    .sort((a, b) => a[1] - b[1])
+    .map(([id, position]) => ({ position, name: publicName(names.get(id) ?? ""), id, me: id === ctx.creatorId }));
+  return {
+    month,
+    tiers: tiers.map((t) => ({ key: t.key, name: t.name, minCents: t.minCents, color: t.color, benefits: t.benefits })),
+    level,
+    /** Mudança na última revisão (só para ela). */
+    lastMove: mine ? { move: movement(mine.previousLevel as LadderLevelKey, level), from: mine.previousLevel as LadderLevelKey } : null,
+    salesCents: me.salesCents,
+    orders: me.orders,
+    position: positions.get(ctx.creatorId) ?? null,
+    ranked: ranking.length,
+    notYet: sales.size - ranking.length,
+    ranking,
+    reached: progress.reached,
+    next: progress.next,
+    keepMissingCents: progress.toKeep,
+    close: progress.close,
+    projected: nextLevel(level, me.salesCents, tiers),
+    reviewed: Boolean(mine) || (await prisma.ladderMonth.count({ where: { brandId: ctx.brand.id } })) > 0,
+    firstReviewDay: nextMonthFirst(brand.ladderFrom),
+    nextReviewDay: nextMonthFirst(month),
+  };
+}
+export type PortalLadder = NonNullable<Awaited<ReturnType<typeof portalLadder>>>;
