@@ -333,7 +333,10 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
   cada uma com o seu).
 - Aprovações com o cupom sugerido por outra candidata: Regiane (Revita, LETICIAST, já na Shopify, contrato assinado
   citando o cupom) e Naiana de França Pereira (VermeFree, 03/12, JANAPAES de Janaina Paes; cupom ainda não criado na
-  Shopify). A correção dos cupons aguarda o responsável.
+  Shopify). Corrigido com o OK do responsável (04/12): Regiane ganhou o REGI (criado na Shopify da Revita, 5%,
+  combinável) e o LETICIAST foi encerrado na ficha e desativado na Shopify (AuditLog `coupon.created_in_shopify` e
+  `coupon.ended`); a reserva da Naiana na VermeFree virou DRANAI (`creator.pending_coupon`), antes de o contrato sair.
+  O código LETICIAST segue no banco (desativado): a Letícia Stov, se aprovada, precisa de outro cupom.
 
 ### CP-419 — 2026-12-03 — Relatórios em Excel para o financeiro (D-REPORTS)
 
