@@ -9,7 +9,7 @@ import { Msg } from "@/components/ui/msg";
 import { ui } from "@/components/ui/styles";
 import { PeriodPicker } from "@/components/staff/period-picker";
 import type { PayKind, PayRow } from "@/lib/payouts/month-board";
-import type { QueueItem, QueueStage } from "@/lib/payouts/queue";
+import { STAGE_LABEL, type QueueItem, type QueueStage } from "@/lib/payouts/queue";
 import { Avatar } from "../../creators/list-parts";
 import { MessageSheet, SidePanel } from "../../desempenho/parts";
 import { payBatchAction } from "../../saques/actions";
@@ -23,8 +23,7 @@ const br = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "�
 
 export type Filter = QueueStage | "abertos";
 
-// D-PAYQUEUE + pedido da Vanessa (2026-11-23): "Saque não solicitado" (o nome antigo confundia com pedido de produto).
-const LABEL: Record<QueueStage, string> = { conferir: "Conferir", pedir: "Saque não solicitado", aprovar: "Aprovar", pagar: "Pagar", pago: "Pagos" };
+const LABEL = STAGE_LABEL;
 const CHIP: Record<QueueStage, string> = {
   conferir: "bg-amber-500/15 text-amber-900 dark:text-amber-200",
   pedir: "bg-stone-500/12 text-stone-700 dark:text-stone-300",
@@ -134,7 +133,6 @@ function List({ brandName, kind, tipo, items, filter, month, windowEnd, period, 
   const chosen = payable.filter((i) => sel.has(i.pay!.withdrawalId!));
   const waiting = items.filter((i) => i.stage === "pedir");
   const total = items.reduce((t, i) => t + i.cents, 0);
-  const csvTab = filter === "aprovar" ? "aprovar" : filter === "pagar" ? "realizar" : filter === "pago" ? "realizados" : null;
 
   const check = async (i: QueueItem, status: "CHECKED" | "REVIEW") => {
     if (sending.current) return;
@@ -178,7 +176,8 @@ function List({ brandName, kind, tipo, items, filter, month, windowEnd, period, 
             {chosen.length === payable.length ? "Desmarcar todos" : "Selecionar todos"}
           </button>
         )}
-        {csvTab && items.length > 0 && <a href={`/admin/pagamentos/${tipo}/planilha?aba=${csvTab}&p=${encodeURIComponent(period.key)}`} className={ui.ghostSm}><Download className="size-3.5" />Planilha</a>}
+        {/* D-REPORTS: sempre à vista; o Excel traz todas as etapas (os pagos do período) e a conta de cada creator. */}
+        <a href={`/admin/pagamentos/${tipo}/planilha?p=${encodeURIComponent(period.key)}`} className={ui.ghostSm} title="Excel com todas as etapas (pagos do período escolhido) e a conta de cada creator"><Download className="size-3.5" />Planilha (Excel)</a>
       </header>
       <p className="border-b border-stone-200/70 px-4 py-2.5 text-sm text-stone-600 dark:border-white/10 dark:text-stone-300 md:px-5">{stageHelp(filter, doc)}</p>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ChevronRight, FileWarning, KeyRound, Search, SlidersHorizontal, X } from "lucide-react";
+import { AlertTriangle, ChevronRight, Download, FileWarning, KeyRound, Search, SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CopyButton } from "@/components/portal/copy-button";
@@ -266,6 +266,16 @@ export function CreatorList(p: { period: { key: string; label: string; phrase: s
               </p>
             </div>
             {money && !p.archived && <PeriodPicker value={p.period.key} today={p.period.today} tone="brand" />}
+            {/* D-REPORTS: ficha completa das creators que estão na lista agora (filtros e situação), em Excel. */}
+            {!p.archived && shown.length > 0 && (
+              <a
+                href={`/admin/creators/planilha?${new URLSearchParams({ ids: shown.map((r) => r.id).join(","), ...(p.period.key ? { p: p.period.key } : {}) }).toString()}`}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1.5 text-xs font-medium text-stone-900"
+                title="Excel com a ficha completa das creators desta lista (os dados que você pode ver)"
+              >
+                <Download className="size-3.5" />Planilha (Excel) · {shown.length}
+              </a>
+            )}
             <div className="liquid-pill" style={{ "--n": SITUATIONS.length, "--i": sitIndex } as React.CSSProperties} role="tablist" aria-label="Situação">
               <span aria-hidden className="drop" />
               {SITUATIONS.map((s) => (

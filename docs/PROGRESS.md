@@ -323,6 +323,39 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-420 — 2026-12-04 — Painel de Candidatas guardava o cupom da candidata anterior (D-PANELRESET)
+
+- Caso: a Regiane (Revita) foi aprovada com o cupom LETICIAST, que era a sugestão da Letícia Rabelo Miranda Stov
+  (candidata ainda Nova); a Regiane sugeriu REGI. Reproduzido: no painel lateral de Candidatas, ao passar para outra
+  candidata (seta ou clique), os formulários eram reaproveitados e o campo do cupom continuava com o da primeira
+  aberta. Correção em `src/app/admin/candidatas/table.tsx`: a ficha de cada candidata ganha chave própria
+  (`<Fragment key={c.id}>`), refazendo os formulários. Conferido no sistema local (antes: o cupom repetia; depois:
+  cada uma com o seu).
+- Aprovações com o cupom sugerido por outra candidata: Regiane (Revita, LETICIAST, já na Shopify, contrato assinado
+  citando o cupom) e Naiana de França Pereira (VermeFree, 03/12, JANAPAES de Janaina Paes; cupom ainda não criado na
+  Shopify). Corrigido com o OK do responsável (04/12): Regiane ganhou o REGI (criado na Shopify da Revita, 5%,
+  combinável) e o LETICIAST foi encerrado na ficha e desativado na Shopify (AuditLog `coupon.created_in_shopify` e
+  `coupon.ended`); a reserva da Naiana na VermeFree virou DRANAI (`creator.pending_coupon`), antes de o contrato sair.
+  O código LETICIAST segue no banco (desativado): a Letícia Stov, se aprovada, precisa de outro cupom.
+
+### CP-419 — 2026-12-03 — Relatórios em Excel para o financeiro (D-REPORTS)
+
+- Pedido do Sr. Guilherme: relatórios para extrair (ranking de creators, top produtos com cupom, pagamentos de todas
+  as etapas com detalhamento, ficha completa das creators). Respostas do responsável: Excel (.xlsx); ficha com tudo
+  conforme a permissão; pagamentos em 2 abas.
+- `src/lib/xlsx.ts`: várias abas (`buildXlsxBook`) e coluna de valor em reais (`{ brl: centavos }`, formato R$).
+- Pagamentos CNPJ/CPF: botão "Planilha (Excel)" sempre à vista; `payReportSheets` (`src/lib/payouts/report.ts`) monta
+  todas as etapas da fila (pagos do período) pelas mesmas funções da tela; aba "Detalhamento" com a conta de cada
+  creator (a gravada no pedido; sem pedido, a de agora, que soma o valor da etapa). Pix de antes do Creator Club e
+  saques antigos sem conta gravada ficam sem detalhe.
+- Vendas: botão no ranking e em Produtos → `/admin/vendas/planilha` (abas "Ranking de creators" com os filtros e a
+  ordem da tela, `sortRanking` compartilhado, e "Top produtos (cupom creator)").
+- Creators: "Planilha (Excel)" das creators da lista (filtros da tela) e das marcadas → `/admin/creators/planilha`
+  (`creatorsReportSheet`): números com `money.view`, CPF/CNPJ/Pix/regime/mãe com `personal.fiscal`, endereço com
+  `personal.address`; Envio não baixa (não vê a lista).
+- Testes: `test/xlsx.test.ts`, `test/sales-export.test.ts`, `test/integration/creators-report.test.ts` e
+  `test/integration/pay-flow.test.ts`. Unitários 430, integração 393 passando. Capturas com dados de teste.
+
 ### CP-418 — 2026-12-02 — Regra "conferir antes de afirmar" no CLAUDE.md; saldo da Julia conferido
 
 - Dia com informações erradas passadas à equipe (16 pedidos que eram 20; WhatsApp do financeiro "falhou" e não
