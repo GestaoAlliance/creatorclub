@@ -62,6 +62,9 @@ model Brand {
   /// D-TIERKIT: a partir deste mês (AAAA-MM) os produtos vêm pela tabela mensal de vendas (Botanika, 2026-11);
   /// null = meta de R$ 1.000 em janelas de 45/30 dias (D-GOALKIT).
   monthlyKitFrom            String?
+  /// D-LADDER: a Escada (Bronze, Prata, Ouro) conta as vendas a partir deste mês (AAAA-MM); a 1ª revisão é no dia 1º
+  /// do mês seguinte. null = Escada desligada na marca.
+  ladderFrom                String?
   /// D-NFMAIL: e-mail do financeiro que recebe cada nota fiscal enviada pelas creators (null = não envia).
   financeEmail              String?
   /// D-IDLE45: dias sem venda para avisar a creator (portal e WhatsApp/e-mail); null = sem aviso (Botanika: 45).
@@ -110,6 +113,8 @@ model Brand {
   staffInvites       StaffInvite[]
   creators           Creator[]
   commissionPolicies CommissionPolicy[]
+  ladderLevels       LadderLevel[]
+  ladderMonths       LadderMonth[]
   coupons            Coupon[]
   couponAssignments  CouponAssignment[]
   orders             Order[]
@@ -438,6 +443,7 @@ model Creator {
   contractSignatures ContractSignature[]
   contractRequests   ContractRequest[]
   terminations       CreatorTermination[]
+  ladderMonths       LadderMonth[]
   legacyContracts    AutentiqueLegacyContract[]
   actionsDone        ActionDone[]
   notifications      Notification[]
@@ -2009,4 +2015,57 @@ model AutentiqueLegacyContract {
   @@unique([brandId, externalId])
   @@index([brandId, status])
   @@index([creatorId])
+}
+
+/// D-LADDER: nível da Escada da marca (Bronze, Prata, Ouro). O teto de cada nível é o mínimo do seguinte. A Gestão da
+/// marca edita valores, benefícios e a comissão do nível.
+model LadderLevel {
+  id            String   @id @default(uuid())
+  brandId       String
+  /// BRONZE | PRATA | OURO
+  key           String
+  name          String
+  /// Vendas mínimas no mês (centavos) para chegar ao nível.
+  minCents      Int
+  sortOrder     Int
+  /// Cor do selo (hex).
+  color         String
+  /// Benefícios mostrados no portal (a liberação é do time, salvo o que o sistema faz).
+  benefits      String[] @default([])
+  /// Comissão do nível no mês seguinte (Revita Ouro: 1200); null = a escada não muda a comissão.
+  commissionBps Int?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Restrict)
+
+  @@unique([brandId, key])
+}
+
+/// D-LADDER: resultado de cada creator em cada mês da Escada (gravado na revisão do dia 1º). `level` é o nível que
+/// vale no mês seguinte: o das vendas (`computedLevel`, com a regra de descer só um por mês) ou o ajuste da Gestão.
+model LadderMonth {
+  id            String    @id @default(uuid())
+  brandId       String
+  creatorId     String
+  /// Mês das vendas (AAAA-MM, pela data do pagamento, no fuso da marca).
+  month         String
+  salesCents    Int
+  orders        Int
+  /// Posição no ranking da marca no mês (1 = quem mais vendeu); null sem venda.
+  position      Int?
+  /// Nível que valia durante o mês (da revisão anterior); null = sem nível.
+  previousLevel String?
+  computedLevel String?
+  level         String?
+  manualReason  String?
+  manualById    String?
+  manualAt      DateTime?
+  createdAt     DateTime  @default(now())
+
+  brand   Brand   @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  creator Creator @relation(fields: [creatorId, brandId], references: [id, brandId], onDelete: Restrict)
+
+  @@unique([creatorId, month])
+  @@index([brandId, month])
 }

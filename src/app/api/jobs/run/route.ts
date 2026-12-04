@@ -1,4 +1,5 @@
 import { closeDueMonths } from "@/lib/commission/release";
+import { runDueLadderReviews } from "@/lib/ladder";
 import { grantGoalKits } from "@/lib/shipments/goal-kits";
 import { isKitTick } from "@/domain";
 import { grantTierKits } from "@/lib/shipments/tier-kits";
@@ -42,6 +43,8 @@ export async function POST(request: Request): Promise<Response> {
     // D-DISTRATO: parcerias com a data de encerramento vencida (antes do fechamento: Desligada libera tudo, D-ENDRELEASE).
     const terminated = await processDueTerminations(prisma);
     const released = await closeDueMonths(prisma);
+    // D-LADDER: revisão da Escada no dia 1º, depois do fechamento (uma vez por marca e mês).
+    const ladder = await runDueLadderReviews(prisma);
     // D-GOALKIT: produto liberado quando a creator bate R$ 1.000 na janela da meta. D-TIERKIT: na Botanika (desde
     // 2026-11), produtos pela tabela mensal, por faixa. D-EGRESS (responsável, 2026-11-23): a cada 15 min, não a cada
     // minuto (as duas somam as vendas de todas as creators; rodar todo minuto estourou o tráfego do Supabase).
@@ -67,7 +70,7 @@ export async function POST(request: Request): Promise<Response> {
     // D-CONTRACTREMIND: contrato sem assinar há 3 e há 7 dias (WhatsApp da marca para a creator, com o link).
     const contractReminders = await remindUnsignedContracts(prisma, whatsapp);
     const result = await runJobs(prisma, jobHandlers(), { budgetMs: 35_000 });
-    return Response.json({ ok: true, scheduled, windowsRestored, terminated, released, notices, emailed, whatsapped, weekly, shipping, withdrawalReminders, contractReminders, stockAlerts, receipts, goalKits, tierKits, ...result });
+    return Response.json({ ok: true, scheduled, windowsRestored, terminated, released, ladder, notices, emailed, whatsapped, weekly, shipping, withdrawalReminders, contractReminders, stockAlerts, receipts, goalKits, tierKits, ...result });
   } catch {
     return Response.json({ ok: false, error: "erro" }, { status: 500 });
   }
