@@ -323,6 +323,18 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-420 — 2026-12-04 — Painel de Candidatas guardava o cupom da candidata anterior (D-PANELRESET)
+
+- Caso: a Regiane (Revita) foi aprovada com o cupom LETICIAST, que era a sugestão da Letícia Rabelo Miranda Stov
+  (candidata ainda Nova); a Regiane sugeriu REGI. Reproduzido: no painel lateral de Candidatas, ao passar para outra
+  candidata (seta ou clique), os formulários eram reaproveitados e o campo do cupom continuava com o da primeira
+  aberta. Correção em `src/app/admin/candidatas/table.tsx`: a ficha de cada candidata ganha chave própria
+  (`<Fragment key={c.id}>`), refazendo os formulários. Conferido no sistema local (antes: o cupom repetia; depois:
+  cada uma com o seu).
+- Aprovações com o cupom sugerido por outra candidata: Regiane (Revita, LETICIAST, já na Shopify, contrato assinado
+  citando o cupom) e Naiana de França Pereira (VermeFree, 03/12, JANAPAES de Janaina Paes; cupom ainda não criado na
+  Shopify). A correção dos cupons aguarda o responsável.
+
 ### CP-419 — 2026-12-03 — Relatórios em Excel para o financeiro (D-REPORTS)
 
 - Pedido do Sr. Guilherme: relatórios para extrair (ranking de creators, top produtos com cupom, pagamentos de todas

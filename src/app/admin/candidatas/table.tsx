@@ -3,7 +3,7 @@
 import { ChevronDown, ChevronUp, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useActionState, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Msg } from "@/components/ui/msg";
 import { InstagramIcon, TikTokIcon, WhatsAppIcon } from "@/components/ui/social-icons";
 import { badge, ui } from "@/components/ui/styles";
@@ -276,7 +276,8 @@ function CandidatePanel({ c, mode, onMode, onClose, onPrev, onNext, pending }: {
           </div>
         </header>
         <div ref={body} className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-4 [&_article.glass]:!bg-transparent [&_article.glass]:!p-1 [&_article.glass]:!shadow-none" id={`cand-${c.id}`}>
-          {mode === "reject" ? <QuickReject id={c.id} name={c.name} phone={c.phone} brand={c.brandName} onCancel={() => onMode("view")} /> : c.detail}
+          {/* D-PANELRESET: a chave refaz os formulários a cada candidata; sem ela o campo do cupom guardava o da anterior. */}
+          {mode === "reject" ? <QuickReject key={c.id} id={c.id} name={c.name} phone={c.phone} brand={c.brandName} onCancel={() => onMode("view")} /> : <Fragment key={c.id}>{c.detail}</Fragment>}
         </div>
         {pending && c.canDecide && mode === "view" && (
           <footer className="flex items-center gap-2 border-t border-stone-200/70 p-3 dark:border-white/10">
