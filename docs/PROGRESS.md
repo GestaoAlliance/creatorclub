@@ -8,8 +8,8 @@
 - **Fase atual:** as 3 marcas no ar em `creatorclub.app.br`. Botanika pagando pelo Creator Club desde novembro
   (conferência dos saques, D-PAYCHECK; pedidos de produtos pausados, D-PRODUCTPAUSE). Seletor de tempo em todas as
   telas da equipe (D-PERIODPICK).
-- **Próxima tarefa:** Escada parte 3 (avisos no sininho e WhatsApp do dia 1º, D-LADDER), depois do OK nas capturas
-  do PR da parte 2. Em espera (2026-11-25), aguardando respostas:
+- **Próxima tarefa:** Escada parte 4 (comissão do Ouro da Revita e kit por nível, D-LADDER), quando a Revita
+  responder: o kit da Escada substitui os R$ 1.000 em produtos? o Pepti Code volta? Em espera (2026-11-25), aguardando respostas:
   1. **Botanika, contrato com 4 assinaturas** (influencer + Sigismundo pela Botanika + Vanessa e Guilherme testemunhas):
      confirmar e-mails/CPF, se a parceria começa na assinatura da creator ou só depois dos 4, regra dos produtos
      ("mês fechado") e o "Saque pago" (Pix cai no dia útil seguinte). Contratos antigos: em aberto. Preparar por marca
@@ -323,6 +323,21 @@ E9 Corte.
 Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e-97e8-dc11dbe57f52
 
 ## Checkpoints (mais recente primeiro)
+
+### CP-423 — 2026-12-04 — Escada, parte 3: avisos (D-LADDER)
+
+- Textos aprovados pelo responsável em 04/12 (a Vanessa pode pedir ajuste depois).
+- **Revisão do dia 1º** (na mesma transação que grava o resultado): "subiu" (`LADDER_UP`, com os benefícios do nível) e
+  "desceu" (`LADDER_DOWN`, com quanto vender para voltar). Vão para o sininho e para o WhatsApp da marca a partir das 9h
+  (marca sem WhatsApp: e-mail, como os outros avisos). Quem manteve o nível não recebe nada. Ajuste manual não avisa.
+- **Rodada diária de avisos da marca (9h)**, só no sininho: "subiu de posição" ou "passaram você" (com o nome de quem
+  ficou logo acima, sem valores), no máximo um dos dois por dia (mesma chave do dia); e "falta pouco" (até 10% do
+  próximo nível), uma vez por nível no mês. No dia 1º não há (o mês recomeça). Comparação: ranking de agora × fim de ontem.
+- `PORTAL_ONLY_NOTICE_KINDS`: o envio por WhatsApp e por e-mail pula `LADDER_PASSED`, `LADDER_POSITION_UP` e `LADDER_CLOSE`.
+- Migração `20261218090000_ladder_notices`: os 5 tipos novos na trava `Notification_valid`.
+- Testes: revisão gera os avisos com o texto aprovado; rodada diária (subiu, passaram, falta pouco, nada no dia 1º,
+  sem valor das outras); WhatsApp e e-mail não mandam os avisos só do sininho.
+- Próxima: parte 4 (comissão do Ouro da Revita e kit por nível), depende das respostas da Revita.
 
 ### CP-422 — 2026-12-04 — Escada, parte 2: a Escada no portal da creator (D-LADDER)
 

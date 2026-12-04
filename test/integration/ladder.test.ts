@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { loadActor } from "@/lib/auth/actor";
-import { ladderBoard, LadderError, portalLadder, publicName, reviewLadderMonth, runDueLadderReviews, saveLadderTiers, setLadderLevel } from "@/lib/ladder";
+import { ladderBoard, ladderDailyNotices, LadderError, portalLadder, publicName, reviewLadderMonth, runDueLadderReviews, saveLadderTiers, setLadderLevel } from "@/lib/ladder";
 import { ladderHistorySheet, ladderNowSheet } from "@/lib/ladder/report";
 import { expectDbError, seedBrand, testClient } from "./fixtures";
 
@@ -159,5 +159,37 @@ describe("Escada (D-LADDER, banco real)", () => {
     const jan = (await portalLadder(prisma, ctx(ana), new Date("2027-01-10T12:00:00Z")))!;
     expect(jan).toMatchObject({ level: "PRATA", reviewed: true, position: null, keepMissingCents: 250_000, lastMove: { move: "subiu", from: null } });
     expect(publicName("  Maria  da Silva ")).toBe("Maria S.");
+  });
+
+  it("avisos: subiu/desceu na revisão (WhatsApp); no dia a dia, posição e falta pouco (só sininho), um de posição por dia", async () => {
+    const b = await revitaLike();
+    const ana = await b.creator("Ana Paula Reis");
+    const bia = await b.creator("Bia Costa");
+    await b.sale(ana, 230_000, "2026-12-05T15:00:00Z");
+    await b.sale(bia, 50_000, "2026-12-05T16:00:00Z");
+    await b.sale(bia, 200_000, "2026-12-10T11:00:00Z"); // 08h de 10/12 em Brasília
+    const brand = { id: b.brand.id, timezone: "America/Sao_Paulo" };
+    // Dia 1º: nada (o mês recomeça).
+    expect(await ladderDailyNotices(prisma, brand, new Date("2026-12-01T13:00:00Z"))).toEqual([]);
+    const rows = await ladderDailyNotices(prisma, brand, new Date("2026-12-10T13:00:00Z"));
+    const of = (id: string) => rows.filter((r) => r.creatorId === id).map((r) => r.notice);
+    expect(of(bia)).toEqual([expect.objectContaining({ kind: "LADDER_POSITION_UP", dedupeKey: "ladder-pos:2026-12-10", title: "Você subiu para 1º" })]);
+    expect(of(ana)).toEqual([
+      expect.objectContaining({ kind: "LADDER_PASSED", dedupeKey: "ladder-pos:2026-12-10", body: `Bia C. passou você no ranking da Escada ${b.brand.name}. Você está em 2º.` }),
+      expect.objectContaining({ kind: "LADDER_CLOSE", dedupeKey: "ladder-close:2026-12:PRATA", body: "Faltam R$ 200,00 em vendas para você chegar ao Prata este mês." }),
+    ]);
+    expect(JSON.stringify(of(ana)[0])).not.toMatch(/2\.?500|250/); // o valor da Bia não aparece
+    // Revisão de dezembro (1º/01): Ana Bronze e Bia Prata sobem; avisos gravados com o texto aprovado.
+    await reviewLadderMonth(prisma, b.brand.id, "2026-12");
+    const up = await prisma.notification.findMany({ where: { brandId: b.brand.id, kind: "LADDER_UP" }, orderBy: { title: "asc" } });
+    expect(up.map((n) => [n.creatorId, n.title])).toEqual(expect.arrayContaining([[ana, `Você subiu para Bronze na Escada ${b.brand.name}! 🎉`], [bia, `Você subiu para Prata na Escada ${b.brand.name}! 🎉`]]));
+    expect(up.find((n) => n.creatorId === bia)!.body).toBe(`Oi, Bia! Com as suas vendas de dezembro, você subiu para Prata na Escada ${b.brand.name}. Veja no seu portal.`);
+    expect(up[0]!.href).toBe(`/portal/${b.brand.slug}/escada`);
+    // Janeiro sem venda da Bia: desce para Sem nível... não: sem venda volta para sem nível (desceu); Ana vende e mantém.
+    await b.sale(ana, 120_000, "2027-01-15T15:00:00Z");
+    await reviewLadderMonth(prisma, b.brand.id, "2027-01");
+    const down = await prisma.notification.findMany({ where: { brandId: b.brand.id, kind: "LADDER_DOWN" } });
+    expect(down.map((n) => [n.creatorId, n.body])).toEqual([[bia, `Oi, Bia, tudo bem? Na revisão da Escada ${b.brand.name}, o seu nível de fevereiro ficou Sem nível. Todo mês recomeça: vendendo R$ 2.500,00 este mês, você volta para Prata. Qualquer dúvida, fala com a gente. Veja no portal.`]]);
+    expect(await prisma.notification.count({ where: { creatorId: ana, kind: { in: ["LADDER_UP", "LADDER_DOWN"] } } })).toBe(1); // manteve: nada novo
   });
 });

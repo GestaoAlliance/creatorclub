@@ -28,7 +28,17 @@ export type NoticeKind =
   /** D-PORTALCAMPAIGN: a equipe publicou uma campanha para o público dela. */
   | "CAMPAIGN_NEW"
   /** D-PIXCHANGE: a chave Pix foi trocada (aviso contra golpe). */
-  | "PIX_CHANGED";
+  | "PIX_CHANGED"
+  /** D-LADDER: revisão do dia 1º (WhatsApp, portal; e-mail se o WhatsApp falhar). */
+  | "LADDER_UP"
+  | "LADDER_DOWN"
+  /** D-LADDER: só no sininho do portal (nunca WhatsApp nem e-mail). */
+  | "LADDER_PASSED"
+  | "LADDER_POSITION_UP"
+  | "LADDER_CLOSE";
+
+/** D-LADDER: avisos que ficam só no sininho do portal (o envio por WhatsApp e e-mail pula estes). */
+export const PORTAL_ONLY_NOTICE_KINDS: readonly NoticeKind[] = ["LADDER_PASSED", "LADDER_POSITION_UP", "LADDER_CLOSE"];
 
 export type Notice = { kind: NoticeKind; dedupeKey: string; title: string; body: string; path: string | null };
 
@@ -190,5 +200,48 @@ export const notices = {
     title: "Sua chave Pix foi alterada",
     body: `${byTeam ? "A equipe trocou" : "Você trocou"} a chave Pix onde recebe os saques para ${masked}. Se não foi você nem um pedido seu, fale com a equipe da marca agora.`,
     path: "/saque",
+  }),
+  /**
+   * D-LADDER (textos aprovados em 2026-12-04): subiu na revisão do dia 1º. `month` = mês das vendas; `first` = primeiro
+   * nome. Sai no WhatsApp (título em negrito + texto + link do portal).
+   */
+  ladderUp: (month: string, first: string, brandName: string, level: string, benefits: readonly string[]): Notice => ({
+    kind: "LADDER_UP",
+    dedupeKey: `ladder-move:${month}`,
+    title: `Você subiu para ${level} na Escada ${brandName}! 🎉`,
+    body: `Oi, ${first}! Com as suas vendas de ${MONTHS[Number(month.slice(5)) - 1]}, você subiu para ${level} na Escada ${brandName}.${benefits.length ? ` Benefícios do ${level}: ${benefits.join("; ")}.` : ""} Veja no seu portal.`,
+    path: "/escada",
+  }),
+  /** D-LADDER: desceu na revisão. `newMonth` = mês que começa; volta ao nível anterior vendendo o mínimo dele. */
+  ladderDown: (month: string, newMonth: string, first: string, brandName: string, level: string, previous: string, previousMinCents: number): Notice => ({
+    kind: "LADDER_DOWN",
+    dedupeKey: `ladder-move:${month}`,
+    title: `Seu nível na Escada ${brandName}`,
+    body: `Oi, ${first}, tudo bem? Na revisão da Escada ${brandName}, o seu nível de ${MONTHS[Number(newMonth.slice(5)) - 1]} ficou ${level}. Todo mês recomeça: vendendo ${brl(previousMinCents)} este mês, você volta para ${previous}. Qualquer dúvida, fala com a gente. Veja no portal.`,
+    path: "/escada",
+  }),
+  /** D-LADDER (só portal, no máximo 1 por dia): alguém passou na frente. Sem valores (privacidade). */
+  ladderPassed: (day: string, otherName: string, position: number, brandName: string): Notice => ({
+    kind: "LADDER_PASSED",
+    dedupeKey: `ladder-pos:${day}`,
+    title: "Passaram você no ranking",
+    body: `${otherName} passou você no ranking da Escada ${brandName}. Você está em ${position}º.`,
+    path: "/escada",
+  }),
+  /** D-LADDER (só portal): subiu de posição no ranking do mês. Mesma chave do dia que "passaram você" (um por dia). */
+  ladderPositionUp: (day: string, position: number, brandName: string): Notice => ({
+    kind: "LADDER_POSITION_UP",
+    dedupeKey: `ladder-pos:${day}`,
+    title: `Você subiu para ${position}º`,
+    body: `Você subiu para ${position}º no ranking da Escada ${brandName}.`,
+    path: "/escada",
+  }),
+  /** D-LADDER (só portal): falta pouco (até 10%) para o próximo nível; uma vez por nível no mês. */
+  ladderClose: (month: string, key: string, level: string, missingCents: number): Notice => ({
+    kind: "LADDER_CLOSE",
+    dedupeKey: `ladder-close:${month}:${key}`,
+    title: `Falta pouco para o ${level}`,
+    body: `Faltam ${brl(missingCents)} em vendas para você chegar ao ${level} este mês.`,
+    path: "/escada",
   }),
 };

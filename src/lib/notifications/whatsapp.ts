@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { whatsappChatUrl } from "@/domain";
+import { PORTAL_ONLY_NOTICE_KINDS, whatsappChatUrl } from "@/domain";
 
 /**
  * Avisos à creator pelo WhatsApp da marca (M2.2, D-WHATSAPP). O Creator Club entrega cada aviso ao fluxo
@@ -66,7 +66,7 @@ export async function whatsappPendingNotices(prisma: PrismaClient, sender: Whats
   const pending = await prisma.notification.findMany({
     // D-WHATSAPPFALLBACK: o que já saiu por e-mail (WhatsApp fora do ar) não vai mais pelo WhatsApp; "parceria ativa"
     // vai pelos dois (D-CONTRACTFLOW).
-    where: { whatsappAt: null, OR: [{ emailedAt: null }, { kind: "PARTNERSHIP_ACTIVE" }], createdAt: { gte: new Date(now.getTime() - DAY) }, brand: { whatsappInstance: { not: null } }, creator: { account: { phone: { not: null } } } },
+    where: { whatsappAt: null, kind: { notIn: [...PORTAL_ONLY_NOTICE_KINDS] }, OR: [{ emailedAt: null }, { kind: "PARTNERSHIP_ACTIVE" }], createdAt: { gte: new Date(now.getTime() - DAY) }, brand: { whatsappInstance: { not: null } }, creator: { account: { phone: { not: null } } } },
     orderBy: { createdAt: "asc" },
     take: 30,
     select: {

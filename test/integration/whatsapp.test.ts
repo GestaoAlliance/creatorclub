@@ -61,4 +61,23 @@ describe("avisos pelo WhatsApp da marca (M2.2, D-WHATSAPP, banco real)", () => {
 
     await expectDbError(prisma.brand.update({ where: { id: a.brand.id }, data: { whatsappInstance: " ruim" } }), /Brand_whatsapp_instance_format/);
   });
+
+  it("D-LADDER: avisos só do sininho (posição, falta pouco) não saem por WhatsApp nem por e-mail; subir de nível sai", async () => {
+    const a = await seedBrand(prisma);
+    await prisma.brand.update({ where: { id: a.brand.id }, data: { whatsappInstance: "Botanika Suporte" } });
+    const acc = await prisma.creator.findUniqueOrThrow({ where: { id: a.creator.id }, select: { accountId: true } });
+    await prisma.creatorAccount.update({ where: { id: acc.accountId }, data: { phone: "(31) 99876-5432" } });
+    const base = { brandId: a.brand.id, creatorId: a.creator.id, title: "t", body: "b", href: null, createdAt: new Date(IN_HOURS.getTime() - 60_000) };
+    const ids: Record<string, string> = {};
+    for (const kind of ["LADDER_PASSED", "LADDER_POSITION_UP", "LADDER_CLOSE", "LADDER_UP"])
+      ids[kind] = (await prisma.notification.create({ data: { ...base, kind, dedupeKey: `l-${randomUUID()}` } })).id;
+    const sent: WhatsAppMessage[] = [];
+    while ((await whatsappPendingNotices(prisma, async (m) => void sent.push(m), "https://x.test", IN_HOURS)) > 0);
+    expect(sent.filter((m) => Object.values(ids).includes(m.notificationId)).map((m) => m.kind)).toEqual(["LADDER_UP"]);
+    const emails: EmailMessage[] = [];
+    const recent = { ...base, createdAt: new Date() };
+    const portalOnly = await prisma.notification.create({ data: { ...recent, kind: "LADDER_CLOSE", dedupeKey: `l-${randomUUID()}` } });
+    while ((await emailPendingNotices(prisma, async (m) => (emails.push(m), { id: "x" }), "https://x.test", new Date())) > 0);
+    expect(emails.some((m) => m.idempotencyKey === `notice-${portalOnly.id}`)).toBe(false);
+  });
 });

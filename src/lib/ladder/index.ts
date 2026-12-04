@@ -1,9 +1,10 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
-  LADDER_KEYS, monthKey, monthProgress, movement, nextLevel, previousMonthKey, rankPositions, sortTiers, startOfLocalDay, tiersProblem,
-  type LadderKey, type LadderLevelKey, type LadderTier,
+  LADDER_KEYS, dayKey, levelName, monthKey, notices, monthProgress, movement, nextLevel, previousMonthKey, rankPositions, sortTiers, startOfLocalDay, tiersProblem,
+  type LadderKey, type LadderLevelKey, type LadderTier, type Notice,
 } from "@/domain";
 import { PAID_FINANCIAL } from "@/domain/sales";
+import { notify } from "@/lib/notifications/notify";
 import type { Actor } from "@/lib/auth/actor";
 import { can } from "@/lib/auth/permissions";
 import { lastClosedMonth } from "@/lib/commission/release";
@@ -27,9 +28,11 @@ const inLadder = (categories: readonly string[]) => categories.some((c) => c !==
 export type MonthSale = { creatorId: string; salesCents: number; orders: number; reachedAt: Date | null };
 
 /** Creators da Escada na marca e as vendas de cada uma no mês (AAAA-MM). */
-export async function ladderMonthSales(prisma: PrismaClient, brandId: string, month: string, timeZone: string) {
+export async function ladderMonthSales(prisma: PrismaClient, brandId: string, month: string, timeZone: string, until?: Date) {
   const gte = startOfLocalDay(`${month}-01`, timeZone);
-  const lt = startOfLocalDay(`${nextMonthFirst(month)}`, timeZone);
+  const end = startOfLocalDay(`${nextMonthFirst(month)}`, timeZone);
+  /** `until`: só o que foi pago antes deste instante (o ranking de ontem, para os avisos de posição). */
+  const lt = until && until < end ? until : end;
   const [creators, orders] = await Promise.all([
     prisma.creator.findMany({
       where: { brandId, archivedAt: null, status: { not: "DEACTIVATED" }, awaitingContractAt: null },
@@ -72,7 +75,12 @@ export async function reviewLadderMonth(prisma: PrismaClient, brandId: string, m
   if (!brand.ladderFrom || month < brand.ladderFrom) return 0;
   const tiers = await ladderTiers(prisma, brandId);
   if (tiersProblem(tiers)) return 0;
-  const [{ sales }, before] = await Promise.all([ladderMonthSales(prisma, brandId, month, brand.timezone), levelsNow(prisma, brandId, previousMonthKey(month))]);
+  const [{ creators, sales }, before, brandInfo] = await Promise.all([
+    ladderMonthSales(prisma, brandId, month, brand.timezone),
+    levelsNow(prisma, brandId, previousMonthKey(month)),
+    prisma.brand.findUniqueOrThrow({ where: { id: brandId }, select: { name: true } }),
+  ]);
+  const firstName = new Map(creators.map((c) => [c.id, c.account.name.trim().split(/\s+/)[0] ?? c.account.name]));
   const positions = rankPositions([...sales.values()]);
   const data = [...sales.values()].map((s) => {
     const previousLevel = before.get(s.creatorId) ?? null;
@@ -82,6 +90,23 @@ export async function reviewLadderMonth(prisma: PrismaClient, brandId: string, m
   return prisma.$transaction(async (tx) => {
     const { count } = await tx.ladderMonth.createMany({ data, skipDuplicates: true });
     if (count > 0) {
+      // D-LADDER: "subiu" e "desceu" vão para o portal e o WhatsApp (textos aprovados em 2026-12-04); quem manteve, nada.
+      const newMonth = nextMonthFirst(month).slice(0, 7);
+      const byKey = new Map(tiers.map((t) => [t.key, t]));
+      const rows = data.flatMap((d) => {
+        const move = movement(d.previousLevel as LadderLevelKey, d.level);
+        const first = firstName.get(d.creatorId) ?? "";
+        if (move === "subiu") {
+          const t = byKey.get(d.level as LadderKey)!;
+          return [{ brandId, creatorId: d.creatorId, notice: notices.ladderUp(month, first, brandInfo.name, t.name, t.benefits) }];
+        }
+        if (move === "desceu") {
+          const prev = byKey.get(d.previousLevel as LadderKey)!;
+          return [{ brandId, creatorId: d.creatorId, notice: notices.ladderDown(month, newMonth, first, brandInfo.name, levelName(d.level, tiers), prev.name, prev.minCents) }];
+        }
+        return [];
+      });
+      await notify(tx, rows);
       const counts = Object.fromEntries(["OURO", "PRATA", "BRONZE", null].map((k) => [k ?? "SEM", data.filter((d) => d.level === k).length]));
       const moves = { subiu: data.filter((d) => movement(d.previousLevel, d.level) === "subiu").length, desceu: data.filter((d) => movement(d.previousLevel, d.level) === "desceu").length };
       await tx.auditLog.create({ data: { brandId, actorType: "JOB", actorId: "system:ladder", action: "ladder.reviewed", entity: "Brand", entityId: brandId, after: { month, rows: count, counts, ...moves, at: now.toISOString() } } });
@@ -303,3 +328,43 @@ export async function portalLadder(prisma: PrismaClient, ctx: { creatorId: strin
   };
 }
 export type PortalLadder = NonNullable<Awaited<ReturnType<typeof portalLadder>>>;
+
+
+/**
+ * D-LADDER: avisos do dia (só no sininho do portal), na rodada diária de avisos da marca. Compara o ranking de agora
+ * com o do fim de ontem: subiu de posição, ou alguém passou na frente (nome da que ficou logo acima, sem valores). Um
+ * dos dois por dia. E "falta pouco" (até 10% do próximo nível), uma vez por nível no mês. No dia 1º não há (o mês
+ * recomeça).
+ */
+export async function ladderDailyNotices(prisma: PrismaClient, brand: { id: string; timezone: string }, now = new Date()) {
+  const tz = brand.timezone;
+  const b = await prisma.brand.findUniqueOrThrow({ where: { id: brand.id }, select: { name: true, ladderFrom: true } });
+  const month = monthKey(now, tz);
+  const day = dayKey(now, tz);
+  if (!b.ladderFrom || month < b.ladderFrom || day.endsWith("-01")) return [];
+  const tiers = await ladderTiers(prisma, brand.id);
+  if (tiersProblem(tiers)) return [];
+  const [today, yesterday, levels] = await Promise.all([
+    ladderMonthSales(prisma, brand.id, month, tz, now),
+    ladderMonthSales(prisma, brand.id, month, tz, startOfLocalDay(day, tz)),
+    levelsNow(prisma, brand.id, lastClosedMonth(now, tz)),
+  ]);
+  const posNow = rankPositions([...today.sales.values()]);
+  const posPrev = rankPositions([...yesterday.sales.values()]);
+  const names = new Map(today.creators.map((c) => [c.id, c.account.name]));
+  const out: { brandId: string; creatorId: string; notice: Notice }[] = [];
+  for (const [id, now_] of posNow) {
+    const prev = posPrev.get(id);
+    if (prev !== undefined && now_ < prev) out.push({ brandId: brand.id, creatorId: id, notice: notices.ladderPositionUp(day, now_, b.name) });
+    else if (prev !== undefined && now_ > prev) {
+      // Quem passou: estava atrás dela (ou fora do ranking) ontem e está na frente agora; vale a que ficou logo acima.
+      const passers = [...posNow.entries()].filter(([o, p]) => o !== id && p < now_ && (posPrev.get(o) === undefined || posPrev.get(o)! > prev));
+      const closest = passers.sort((a, z) => z[1] - a[1])[0];
+      if (closest) out.push({ brandId: brand.id, creatorId: id, notice: notices.ladderPassed(day, publicName(names.get(closest[0]) ?? ""), now_, b.name) });
+    }
+    const s = today.sales.get(id)!;
+    const p = monthProgress(levels.get(id) ?? null, s.salesCents, tiers);
+    if (p.close && p.next && s.salesCents > 0) out.push({ brandId: brand.id, creatorId: id, notice: notices.ladderClose(month, p.next.key, p.next.name, p.next.missingCents) });
+  }
+  return out;
+}
