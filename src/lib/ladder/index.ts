@@ -1,0 +1,248 @@
+import type { PrismaClient } from "@/generated/prisma/client";
+import {
+  LADDER_KEYS, monthKey, monthProgress, movement, nextLevel, previousMonthKey, rankPositions, sortTiers, startOfLocalDay, tiersProblem,
+  type LadderKey, type LadderLevelKey, type LadderTier,
+} from "@/domain";
+import { PAID_FINANCIAL } from "@/domain/sales";
+import type { Actor } from "@/lib/auth/actor";
+import { can } from "@/lib/auth/permissions";
+import { lastClosedMonth } from "@/lib/commission/release";
+
+/**
+ * D-LADDER: Escada de Crescimento. As vendas do mês são as mesmas do ranking de Vendas (valor dos produtos dos pedidos
+ * pagos com o cupom ou link dela, pela data do pagamento, sem cancelados nem teste). Ficam fora: creators só UGC,
+ * desligadas e arquivadas. A revisão do dia 1º (depois do fechamento) grava o resultado de cada creator e define o
+ * nível do mês que começa (`LadderMonth.level`).
+ */
+export class LadderError extends Error {}
+
+export async function ladderTiers(prisma: PrismaClient, brandId: string): Promise<LadderTier[]> {
+  const rows = await prisma.ladderLevel.findMany({ where: { brandId }, select: { key: true, name: true, minCents: true, color: true, benefits: true, commissionBps: true } });
+  return sortTiers(rows.filter((r) => (LADDER_KEYS as readonly string[]).includes(r.key)).map((r) => ({ ...r, key: r.key as LadderKey })));
+}
+
+/** UGC (contrato por vídeo) fica fora da Escada; quem é UGC e também influencer/prescritor participa. */
+const inLadder = (categories: readonly string[]) => categories.some((c) => c !== "UGC");
+
+export type MonthSale = { creatorId: string; salesCents: number; orders: number; reachedAt: Date | null };
+
+/** Creators da Escada na marca e as vendas de cada uma no mês (AAAA-MM). */
+export async function ladderMonthSales(prisma: PrismaClient, brandId: string, month: string, timeZone: string) {
+  const gte = startOfLocalDay(`${month}-01`, timeZone);
+  const lt = startOfLocalDay(`${nextMonthFirst(month)}`, timeZone);
+  const [creators, orders] = await Promise.all([
+    prisma.creator.findMany({
+      where: { brandId, archivedAt: null, status: { not: "DEACTIVATED" }, awaitingContractAt: null },
+      select: { id: true, categories: true, account: { select: { name: true, instagram: true } } },
+    }),
+    prisma.order.findMany({
+      where: { brandId, cancelledAt: null, test: false, financialStatus: { in: [...PAID_FINANCIAL] }, paidAt: { gte, lt }, attribution: { isNot: null } },
+      select: { subtotalCents: true, paidAt: true, attribution: { select: { creatorId: true } } },
+    }),
+  ]);
+  const eligible = creators.filter((c) => inLadder(c.categories));
+  const sales = new Map<string, MonthSale>(eligible.map((c) => [c.id, { creatorId: c.id, salesCents: 0, orders: 0, reachedAt: null }]));
+  for (const o of orders) {
+    const s = sales.get(o.attribution!.creatorId);
+    if (!s) continue;
+    s.salesCents += o.subtotalCents;
+    s.orders++;
+    if (o.paidAt && (!s.reachedAt || o.paidAt > s.reachedAt)) s.reachedAt = o.paidAt;
+  }
+  return { creators: eligible, sales };
+}
+
+function nextMonthFirst(month: string): string {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
+}
+
+/** Nível que vale agora para cada creator: o gravado na última revisão (mês fechado); sem revisão, sem nível. */
+async function levelsNow(prisma: PrismaClient, brandId: string, closedMonth: string): Promise<Map<string, LadderLevelKey>> {
+  const rows = await prisma.ladderMonth.findMany({ where: { brandId, month: closedMonth }, select: { creatorId: true, level: true } });
+  return new Map(rows.map((r) => [r.creatorId, r.level as LadderLevelKey]));
+}
+
+/**
+ * Revisão de um mês fechado (`month`): grava, para cada creator da Escada, vendas, posição, o nível que valia e o novo.
+ * Idempotente (uma linha por creator e mês). Devolve quantas linhas gravou.
+ */
+export async function reviewLadderMonth(prisma: PrismaClient, brandId: string, month: string, now = new Date()): Promise<number> {
+  const brand = await prisma.brand.findUniqueOrThrow({ where: { id: brandId }, select: { timezone: true, ladderFrom: true } });
+  if (!brand.ladderFrom || month < brand.ladderFrom) return 0;
+  const tiers = await ladderTiers(prisma, brandId);
+  if (tiersProblem(tiers)) return 0;
+  const [{ sales }, before] = await Promise.all([ladderMonthSales(prisma, brandId, month, brand.timezone), levelsNow(prisma, brandId, previousMonthKey(month))]);
+  const positions = rankPositions([...sales.values()]);
+  const data = [...sales.values()].map((s) => {
+    const previousLevel = before.get(s.creatorId) ?? null;
+    const computed = nextLevel(previousLevel, s.salesCents, tiers);
+    return { brandId, creatorId: s.creatorId, month, salesCents: s.salesCents, orders: s.orders, position: positions.get(s.creatorId) ?? null, previousLevel, computedLevel: computed, level: computed };
+  });
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.ladderMonth.createMany({ data, skipDuplicates: true });
+    if (count > 0) {
+      const counts = Object.fromEntries(["OURO", "PRATA", "BRONZE", null].map((k) => [k ?? "SEM", data.filter((d) => d.level === k).length]));
+      const moves = { subiu: data.filter((d) => movement(d.previousLevel, d.level) === "subiu").length, desceu: data.filter((d) => movement(d.previousLevel, d.level) === "desceu").length };
+      await tx.auditLog.create({ data: { brandId, actorType: "JOB", actorId: "system:ladder", action: "ladder.reviewed", entity: "Brand", entityId: brandId, after: { month, rows: count, counts, ...moves, at: now.toISOString() } } });
+    }
+    return count;
+  });
+}
+
+/** Worker (a cada passada): revisa o último mês fechado de cada marca com a Escada ligada, uma vez. */
+export async function runDueLadderReviews(prisma: PrismaClient, now = new Date()): Promise<number> {
+  const brands = await prisma.brand.findMany({ where: { archivedAt: null, ladderFrom: { not: null } }, select: { id: true, timezone: true, ladderFrom: true } });
+  let total = 0;
+  for (const b of brands) {
+    const month = lastClosedMonth(now, b.timezone);
+    if (month < b.ladderFrom!) continue;
+    if (await prisma.ladderMonth.findFirst({ where: { brandId: b.id, month }, select: { id: true } })) continue;
+    total += await reviewLadderMonth(prisma, b.id, month, now);
+  }
+  return total;
+}
+
+export type LadderRow = {
+  creatorId: string;
+  name: string;
+  instagram: string | null;
+  /** Nível que vale no mês (da última revisão; ajuste manual incluído). */
+  level: LadderLevelKey;
+  manual: { reason: string; at: Date } | null;
+  salesCents: number;
+  orders: number;
+  position: number | null;
+  /** Nível que as vendas do mês já alcançaram e o que a revisão daria se o mês fechasse agora. */
+  reached: LadderLevelKey;
+  projected: LadderLevelKey;
+  nextMissingCents: number | null;
+  nextKey: LadderKey | null;
+  keepMissingCents: number | null;
+  close: boolean;
+};
+
+/**
+ * Tela da Escada (equipe): o mês corrente ao vivo, com o nível que vale, quanto falta e a simulação da próxima
+ * revisão; e o resultado da última revisão (contagem e quem subiu/desceu).
+ */
+export async function ladderBoard(prisma: PrismaClient, actor: Actor | null, brandId: string, now = new Date()) {
+  if (!actor || !can(actor.grants, "creators.view", brandId) || !can(actor.grants, "money.view", brandId)) throw new LadderError("Sem permissão.");
+  const brand = await prisma.brand.findUniqueOrThrow({ where: { id: brandId }, select: { timezone: true, ladderFrom: true } });
+  const tiers = await ladderTiers(prisma, brandId);
+  const tz = brand.timezone;
+  const month = monthKey(now, tz);
+  const closed = lastClosedMonth(now, tz);
+  const [{ creators, sales }, review, last] = await Promise.all([
+    ladderMonthSales(prisma, brandId, month, tz),
+    prisma.ladderMonth.findMany({ where: { brandId, month: closed }, select: { creatorId: true, level: true, previousLevel: true, salesCents: true, position: true, manualReason: true, manualAt: true } }),
+    prisma.ladderMonth.findFirst({ where: { brandId }, orderBy: { month: "desc" }, select: { month: true } }),
+  ]);
+  const byReview = new Map(review.map((r) => [r.creatorId, r]));
+  const positions = rankPositions([...sales.values()]);
+  const ok = !tiersProblem(tiers);
+  const rows: LadderRow[] = creators.map((c) => {
+    const s = sales.get(c.id)!;
+    const r = byReview.get(c.id);
+    const level = (r?.level ?? null) as LadderLevelKey;
+    const p = ok ? monthProgress(level, s.salesCents, tiers) : null;
+    return {
+      creatorId: c.id,
+      name: c.account.name,
+      instagram: c.account.instagram,
+      level,
+      manual: r?.manualReason && r.manualAt ? { reason: r.manualReason, at: r.manualAt } : null,
+      salesCents: s.salesCents,
+      orders: s.orders,
+      position: positions.get(c.id) ?? null,
+      reached: p?.reached ?? null,
+      projected: ok ? nextLevel(level, s.salesCents, tiers) : null,
+      nextMissingCents: p?.next?.missingCents ?? null,
+      nextKey: p?.next?.key ?? null,
+      keepMissingCents: p?.toKeep ?? null,
+      close: p?.close ?? false,
+    };
+  });
+  rows.sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity) || a.name.localeCompare(b.name, "pt-BR"));
+  const lastReview = review.length
+    ? {
+        month: closed,
+        moves: review.map((r) => ({ creatorId: r.creatorId, move: movement(r.previousLevel as LadderLevelKey, r.level as LadderLevelKey), from: r.previousLevel as LadderLevelKey, to: r.level as LadderLevelKey })),
+      }
+    : null;
+  return {
+    enabled: Boolean(brand.ladderFrom),
+    ladderFrom: brand.ladderFrom,
+    tiers,
+    tiersProblem: tiersProblem(tiers),
+    month,
+    /** Mês cuja revisão define o nível de agora (último mês fechado) e o mês da próxima revisão. */
+    closedMonth: closed,
+    lastReviewedMonth: last?.month ?? null,
+    firstReviewDay: brand.ladderFrom ? `${nextMonthFirst(brand.ladderFrom)}` : null,
+    rows,
+    counts: {
+      now: countLevels(rows.map((r) => r.level)),
+      projected: countLevels(rows.map((r) => r.projected)),
+    },
+    lastReview,
+    canEdit: can(actor.grants, "creators.edit", brandId),
+  };
+}
+
+function countLevels(levels: readonly LadderLevelKey[]) {
+  return { OURO: levels.filter((l) => l === "OURO").length, PRATA: levels.filter((l) => l === "PRATA").length, BRONZE: levels.filter((l) => l === "BRONZE").length, SEM: levels.filter((l) => l === null).length };
+}
+
+/** Ajuste manual do nível que vale agora (Gestão, com motivo). Só depois da primeira revisão. */
+export async function setLadderLevel(prisma: PrismaClient, actor: Actor | null, creatorId: string, level: LadderLevelKey, reason: string, now = new Date()) {
+  const creator = await prisma.creator.findUnique({ where: { id: creatorId }, select: { brandId: true, brand: { select: { timezone: true } } } });
+  if (!creator) throw new LadderError("Creator não encontrada.");
+  if (!actor || !can(actor.grants, "creators.edit", creator.brandId)) throw new LadderError("Só a Gestão muda o nível.");
+  const why = reason.trim().replace(/\s+/g, " ");
+  if (why.length < 5) throw new LadderError("Escreva o motivo da mudança.");
+  if (level !== null && !(LADDER_KEYS as readonly string[]).includes(level)) throw new LadderError("Nível inválido.");
+  const month = lastClosedMonth(now, creator.brand.timezone);
+  const row = await prisma.ladderMonth.findUnique({ where: { creatorId_month: { creatorId, month } }, select: { id: true, level: true } });
+  if (!row) throw new LadderError("A Escada ainda não teve a revisão deste mês para esta creator. O ajuste fica disponível depois da revisão do dia 1º.");
+  await prisma.$transaction([
+    prisma.ladderMonth.update({ where: { id: row.id }, data: { level, manualReason: why, manualById: actor.userId, manualAt: now } }),
+    prisma.auditLog.create({ data: { brandId: creator.brandId, actorType: "USER", actorId: actor.userId, action: "ladder.manual_level", entity: "Creator", entityId: creatorId, before: { month, level: row.level }, after: { month, level, reason: why } } }),
+  ]);
+}
+
+
+
+export type TierInput = { key: LadderKey; name: string; minCents: number; benefits: string[] };
+
+/**
+ * Gestão muda as faixas da marca (nome, mínimo de vendas e benefícios de cada nível). Vale para a próxima revisão do
+ * dia 1º; o que já foi revisado fica como está (o histórico guarda o nível, não a faixa).
+ */
+export async function saveLadderTiers(prisma: PrismaClient, actor: Actor | null, brandId: string, input: readonly TierInput[]) {
+  if (!actor || !can(actor.grants, "creators.edit", brandId)) throw new LadderError("Só a Gestão muda as faixas.");
+  const clean = input.map((t) => ({
+    key: t.key,
+    name: t.name.trim().replace(/\s+/g, " "),
+    minCents: Math.round(t.minCents),
+    benefits: t.benefits.map((b) => b.trim().replace(/\s+/g, " ")).filter(Boolean),
+  }));
+  if (clean.some((t) => !(LADDER_KEYS as readonly string[]).includes(t.key))) throw new LadderError("Nível inválido.");
+  if (clean.some((t) => t.name.length < 2)) throw new LadderError("Dê um nome a cada nível.");
+  if (clean.some((t) => !Number.isFinite(t.minCents))) throw new LadderError("Mínimo inválido.");
+  const problem = tiersProblem(clean);
+  if (problem) throw new LadderError(problem);
+  const before = await prisma.ladderLevel.findMany({ where: { brandId }, select: { key: true, name: true, minCents: true, benefits: true } });
+  await prisma.$transaction(async (tx) => {
+    for (const t of clean) {
+      const sortOrder = LADDER_KEYS.indexOf(t.key) + 1;
+      const color = t.key === "BRONZE" ? "#B87333" : t.key === "PRATA" ? "#9CA3AF" : "#D4A017";
+      await tx.ladderLevel.upsert({
+        where: { brandId_key: { brandId, key: t.key } },
+        create: { brandId, key: t.key, name: t.name, minCents: t.minCents, benefits: t.benefits, sortOrder, color },
+        update: { name: t.name, minCents: t.minCents, benefits: t.benefits },
+      });
+    }
+    await tx.auditLog.create({ data: { brandId, actorType: "USER", actorId: actor.userId, action: "ladder.tiers_saved", entity: "Brand", entityId: brandId, before: { tiers: before }, after: { tiers: clean } } });
+  });
+}

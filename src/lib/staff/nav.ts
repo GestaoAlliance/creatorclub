@@ -41,6 +41,8 @@ const GROUPS: Group[] = [
       // D-SALESRANK: Vendas abre no ranking; a lista de pedidos virou a aba Pedidos; Desempenho virou "Redes e origem".
       { href: "/vendas", label: "Vendas", about: "Ranking de creators no período: vendas, comissão, quem subiu ou caiu.", needs: "money.view" },
       { href: "/vendas/pedidos", label: "Pedidos", about: "A lista pedido a pedido, para conferir de onde veio cada venda e se o cupom contou.", needs: "money.view" },
+      // D-LADDER: Escada de Crescimento (Bronze, Prata, Ouro) pelas vendas do mês.
+      { href: "/escada", label: "Escada", about: "Bronze, Prata e Ouro pelas vendas do mês: o nível de cada creator, quanto falta e a revisão do dia 1º.", needs: "money.view" },
       { href: "/vendas/produtos", label: "Produtos", about: "Produtos vendidos com cupom de creator (ou a loja toda): unidades, receita, margem e estoque.", needs: "money.view" },
       { href: "/desempenho", label: "Redes e origem", about: "Instagram das creators, vídeos das UGC e de onde vêm as creators.", needs: "performance.view" },
     ],

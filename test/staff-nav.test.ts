@@ -28,9 +28,9 @@ describe("menu da equipe por papel", () => {
     expect(tabs("GESTAO", "Configurações")).toEqual(["Cupons", "Claude"]);
     // Cada papel só vê as abas que pode usar; o item do menu abre a primeira delas.
     expect(tabs("PAGAMENTO", "Creators")).toEqual(["Creators", "Candidatas", "Campanhas", "Conteúdo"]);
-    expect(tabs("PAGAMENTO", "Vendas")).toEqual(["Vendas", "Pedidos", "Produtos"]);
+    expect(tabs("PAGAMENTO", "Vendas")).toEqual(["Vendas", "Pedidos", "Escada", "Produtos"]);
     // D-SALESRANK: Vendas abre no ranking; Pedidos é a lista; Cupons foi para Configurações.
-    expect(tabs("GESTAO", "Vendas")).toEqual(["Vendas", "Pedidos", "Produtos", "Redes e origem"]);
+    expect(tabs("GESTAO", "Vendas")).toEqual(["Vendas", "Pedidos", "Escada", "Produtos", "Redes e origem"]);
     // D-PAYQUEUE: Abertura e Planilha saíram de Configurações e ficam em Pagamentos → Relatórios.
     expect(tabs("GESTAO", "Pagamentos")).toEqual(["Pagamentos CNPJ", "Pagamentos CPF", "Relatórios"]);
     expect(tabs("PAGAMENTO", "Configurações")).toEqual(["Claude"]);

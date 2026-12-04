@@ -8,7 +8,8 @@
 - **Fase atual:** as 3 marcas no ar em `creatorclub.app.br`. Botanika pagando pelo Creator Club desde novembro
   (conferência dos saques, D-PAYCHECK; pedidos de produtos pausados, D-PRODUCTPAUSE). Seletor de tempo em todas as
   telas da equipe (D-PERIODPICK).
-- **Próxima tarefa:** em espera (2026-11-25), aguardando respostas:
+- **Próxima tarefa:** Escada parte 2 (cartão e ranking no portal da creator, D-LADDER), depois do OK nas capturas do
+  PR da parte 1. Em espera (2026-11-25), aguardando respostas:
   1. **Botanika, contrato com 4 assinaturas** (influencer + Sigismundo pela Botanika + Vanessa e Guilherme testemunhas):
      confirmar e-mails/CPF, se a parceria começa na assinatura da creator ou só depois dos 4, regra dos produtos
      ("mês fechado") e o "Saque pago" (Pix cai no dia útil seguinte). Contratos antigos: em aberto. Preparar por marca
@@ -322,6 +323,25 @@ E9 Corte.
 Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e-97e8-dc11dbe57f52
 
 ## Checkpoints (mais recente primeiro)
+
+### CP-421 — 2026-12-04 — Escada de Crescimento, parte 1: regra, revisão do dia 1º e tela da equipe (D-LADDER)
+
+- Banco: `LadderLevel` (faixas por marca) e `LadderMonth` (resultado de cada creator em cada mês), migração
+  `20261217090000_ladder` com RLS, travas (`LadderLevel_key_valid`, `_min_valid`, `_commission_valid`,
+  `LadderMonth_month_valid`, `_levels_valid`, `_sales_valid`, `_manual_has_author`, `Brand_ladderFrom_valid`) e as
+  faixas das 3 marcas; `Brand.ladderFrom = 2026-12`.
+- Regra pura em `src/domain/ladder.ts` (nível pelas vendas, sobe direto, desce um, sem venda sem nível, quanto falta,
+  ranking com desempate por quem chegou primeiro). Cálculo e revisão em `src/lib/ladder/`; o worker (`/api/jobs/run`)
+  revisa uma vez o último mês fechado de cada marca (AuditLog `ladder.reviewed`).
+- Tela **Vendas → Escada** (Gestão e Pagamento): faixas e benefícios, quantas em cada nível agora e "se fechasse hoje",
+  revisão do último mês (quem subiu e desceu), ranking ao vivo com quanto falta, e Planilha (Excel) com o mês e o
+  histórico. A Gestão muda as faixas (`ladder.tiers_saved`) e ajusta o nível de uma creator com motivo
+  (`ladder.manual_level`, só depois da revisão).
+- Testes: regra pura, valor digitado em reais, revisão com UGC/desligada fora, descer um por mês, ajuste manual,
+  travas no banco, faixas e planilha. Capturas no PR.
+- Fica para as próximas partes: cartão e ranking no portal da creator (2), avisos no sininho e WhatsApp do dia 1º (3),
+  comissão do Ouro e kit por nível na Revita (4). Em aberto com a Revita: o kit da Escada substitui a regra atual de
+  R$ 1.000 em produtos? e a volta do Pepti Code.
 
 ### CP-420 — 2026-12-04 — Painel de Candidatas guardava o cupom da candidata anterior (D-PANELRESET)
 
