@@ -167,15 +167,19 @@ describe("Escada (D-LADDER, banco real)", () => {
     const bia = await b.creator("Bia Costa");
     await b.sale(ana, 230_000, "2026-12-05T15:00:00Z");
     await b.sale(bia, 50_000, "2026-12-05T16:00:00Z");
-    await b.sale(bia, 200_000, "2026-12-10T11:00:00Z"); // 08h de 10/12 em Brasília
+    await b.sale(bia, 200_000, "2026-12-10T23:00:00Z"); // 20h de 10/12 em Brasília, depois do aviso das 9h
     const brand = { id: b.brand.id, timezone: "America/Sao_Paulo" };
     // Dia 1º: nada (o mês recomeça).
     expect(await ladderDailyNotices(prisma, brand, new Date("2026-12-01T13:00:00Z"))).toEqual([]);
-    const rows = await ladderDailyNotices(prisma, brand, new Date("2026-12-10T13:00:00Z"));
+    // 10/12 às 10h: nada mudou ontem. A venda da Bia às 20h de 10/12 (depois do aviso) entra no aviso de 11/12, que
+    // olha o dia de ontem inteiro; antes ela ficava de fora.
+    const early = await ladderDailyNotices(prisma, brand, new Date("2026-12-10T13:00:00Z"));
+    expect(early.filter((r) => r.notice.kind !== "LADDER_CLOSE")).toEqual([]);
+    const rows = await ladderDailyNotices(prisma, brand, new Date("2026-12-11T12:00:00Z"));
     const of = (id: string) => rows.filter((r) => r.creatorId === id).map((r) => r.notice);
-    expect(of(bia)).toEqual([expect.objectContaining({ kind: "LADDER_POSITION_UP", dedupeKey: "ladder-pos:2026-12-10", title: "Você subiu para 1º" })]);
+    expect(of(bia)).toEqual([expect.objectContaining({ kind: "LADDER_POSITION_UP", dedupeKey: "ladder-pos:2026-12-11", title: "Você subiu para 1º" })]);
     expect(of(ana)).toEqual([
-      expect.objectContaining({ kind: "LADDER_PASSED", dedupeKey: "ladder-pos:2026-12-10", body: `Bia C. passou você no ranking da Escada ${b.brand.name}. Você está em 2º.` }),
+      expect.objectContaining({ kind: "LADDER_PASSED", dedupeKey: "ladder-pos:2026-12-11", body: `Bia C. passou você no ranking da Escada ${b.brand.name}. Você está em 2º.` }),
       expect.objectContaining({ kind: "LADDER_CLOSE", dedupeKey: "ladder-close:2026-12:PRATA", body: "Faltam R$ 200,00 em vendas para você chegar ao Prata este mês." }),
     ]);
     expect(JSON.stringify(of(ana)[0])).not.toMatch(/2\.?500|250/); // o valor da Bia não aparece

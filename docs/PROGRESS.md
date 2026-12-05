@@ -324,6 +324,14 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-424 — 2026-12-05 — Escada: aviso de posição olha o dia de ontem inteiro (D-LADDER)
+
+- Em produção, o aviso das 9h de 05/12 comparava a posição das 9h com a da meia-noite: só pegava as vendas da madrugada,
+  e o que mudava das 9h à meia-noite nunca virava aviso (05/12: nenhum aviso de posição, com vendas novas em 04/12).
+- Agora compara o fim de ontem com o fim de anteontem (`ladderDailyNotices`); "falta pouco" segue com as vendas até agora.
+  Textos e regra de 1 aviso de posição por dia não mudam. Teste de integração com venda às 20h (depois do aviso).
+- 436 unitários, 399 de integração e typecheck ok.
+
 ### CP-423 — 2026-12-04 — Escada, parte 3: avisos (D-LADDER)
 
 - Textos aprovados pelo responsável em 04/12 (a Vanessa pode pedir ajuste depois).
