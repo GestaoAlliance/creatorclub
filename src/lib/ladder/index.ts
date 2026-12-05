@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
-  LADDER_KEYS, dayKey, levelName, monthKey, notices, monthProgress, movement, nextLevel, previousMonthKey, rankPositions, sortTiers, startOfLocalDay, tiersProblem,
+  LADDER_KEYS, addDaysKey, dayKey, levelName, monthKey, notices, monthProgress, movement, nextLevel, previousMonthKey, rankPositions, sortTiers, startOfLocalDay, tiersProblem,
   type LadderKey, type LadderLevelKey, type LadderTier, type Notice,
 } from "@/domain";
 import { PAID_FINANCIAL } from "@/domain/sales";
@@ -344,13 +344,16 @@ export async function ladderDailyNotices(prisma: PrismaClient, brand: { id: stri
   if (!b.ladderFrom || month < b.ladderFrom || day.endsWith("-01")) return [];
   const tiers = await ladderTiers(prisma, brand.id);
   if (tiersProblem(tiers)) return [];
-  const [today, yesterday, levels] = await Promise.all([
+  // Posição: o dia de ontem inteiro (fim de ontem contra fim de anteontem), para nenhuma venda ficar de fora entre
+  // um aviso e o seguinte. "Falta pouco" usa as vendas até agora.
+  const [today, endYesterday, endBefore, levels] = await Promise.all([
     ladderMonthSales(prisma, brand.id, month, tz, now),
     ladderMonthSales(prisma, brand.id, month, tz, startOfLocalDay(day, tz)),
+    ladderMonthSales(prisma, brand.id, month, tz, startOfLocalDay(addDaysKey(day, -1), tz)),
     levelsNow(prisma, brand.id, lastClosedMonth(now, tz)),
   ]);
-  const posNow = rankPositions([...today.sales.values()]);
-  const posPrev = rankPositions([...yesterday.sales.values()]);
+  const posNow = rankPositions([...endYesterday.sales.values()]);
+  const posPrev = rankPositions([...endBefore.sales.values()]);
   const names = new Map(today.creators.map((c) => [c.id, c.account.name]));
   const out: { brandId: string; creatorId: string; notice: Notice }[] = [];
   for (const [id, now_] of posNow) {
@@ -362,9 +365,10 @@ export async function ladderDailyNotices(prisma: PrismaClient, brand: { id: stri
       const closest = passers.sort((a, z) => z[1] - a[1])[0];
       if (closest) out.push({ brandId: brand.id, creatorId: id, notice: notices.ladderPassed(day, publicName(names.get(closest[0]) ?? ""), now_, b.name) });
     }
-    const s = today.sales.get(id)!;
-    const p = monthProgress(levels.get(id) ?? null, s.salesCents, tiers);
-    if (p.close && p.next && s.salesCents > 0) out.push({ brandId: brand.id, creatorId: id, notice: notices.ladderClose(month, p.next.key, p.next.name, p.next.missingCents) });
+  }
+  for (const s of today.sales.values()) {
+    const p = monthProgress(levels.get(s.creatorId) ?? null, s.salesCents, tiers);
+    if (p.close && p.next && s.salesCents > 0) out.push({ brandId: brand.id, creatorId: s.creatorId, notice: notices.ladderClose(month, p.next.key, p.next.name, p.next.missingCents) });
   }
   return out;
 }
