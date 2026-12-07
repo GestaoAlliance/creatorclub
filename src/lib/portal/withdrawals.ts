@@ -1,8 +1,8 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { dayKey, isInsideWithdrawalWindow, isMonthKey, monthKey, nfBreakdown, nfData, type Balance, type NfData } from "@/domain";
+import { dayKey, isInsideWithdrawalWindow, monthKey, nfBreakdown, nfData, type Balance, type NfData } from "@/domain";
 import { releaseProgress, type ReleaseProgress } from "@/lib/commission/release";
 import { calendarOf } from "@/lib/brands/calendar";
-import { readLedger, statementForMonth, type Statement } from "@/lib/commission/statement";
+import { isStatementTab, readLedger, statementForMonth, type Statement } from "@/lib/commission/statement";
 import { PortalError, type PortalContext } from "./context";
 
 /**
@@ -46,7 +46,7 @@ export async function portalWithdrawalTab(
   ctx: PortalContext,
   opts: { month?: string; now?: Date } = {},
 ): Promise<WithdrawalTab> {
-  if (opts.month !== undefined && !isMonthKey(opts.month)) throw new PortalError("Mês inválido.");
+  if (opts.month !== undefined && !isStatementTab(opts.month)) throw new PortalError("Mês inválido.");
   const now = opts.now ?? new Date();
   const [brand, creator, withdrawals] = await Promise.all([
     prisma.brand.findUniqueOrThrow({
