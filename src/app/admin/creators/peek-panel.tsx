@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { InstagramIcon, TikTokIcon, WhatsAppIcon } from "@/components/ui/social-icons";
 import { badge } from "@/components/ui/styles";
-import { CREATOR_CATEGORY_LABEL, formatBRL, kitNoun, instagramUrl, originText, whatsappChatUrl } from "@/domain";
+import { CREATOR_CATEGORY_LABEL, formatBRL, kitNoun, instagramUrl, releaseStatus, originText, whatsappChatUrl } from "@/domain";
 import type { CreatorPeek } from "@/lib/creators/peek";
 import { peekAction } from "./actions";
 import { Avatar, CopyChip, LastSale, Sparkline, TrendChip } from "./list-parts";
@@ -21,20 +21,26 @@ function GoalBlock({ goal }: { goal: NonNullable<CreatorPeek["goal"]> }) {
   const { min, kit } = goal;
   const n = (p: number) => `${p} ${kitNoun(goal.brandSlug, p)}`;
   if (!min && !kit) return null;
-  const p = min ? (min.minCents > 0 ? Math.min(100, Math.round((min.accumulatedCents / min.minCents) * 100)) : 100) : 0;
-  const done = min ? min.accumulatedCents >= min.minCents : false;
+  // D-MINBALANCE: mesma conta do fechamento (comissão nova + saldo já liberado).
+  const st = min ? releaseStatus(min) : null;
+  const p = st?.pct ?? 0;
+  const done = st?.reached ?? false;
   return (
     <section className="liquid-tile flex flex-col gap-2 rounded-2xl px-3 py-2.5 text-sm">
       {min && (
         <div className="flex flex-col gap-1.5">
           <span className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-stone-500"><Target className="size-3.5" />Mínimo do contrato</span>
-            <span className={`text-xs font-semibold ${done ? "text-emerald-700 dark:text-emerald-300" : ""}`}>{done ? "atingido" : `faltam ${formatBRL(min.minCents - min.accumulatedCents)}`}</span>
+            <span className={`text-xs font-semibold ${done ? "text-emerald-700 dark:text-emerald-300" : ""}`}>{done ? "atingido" : st && st.missingCents === 0 ? "libera com qualquer comissão" : `faltam ${formatBRL(st?.missingCents ?? 0)}`}</span>
           </span>
           <span className="h-1.5 overflow-hidden rounded-full bg-stone-300/60 dark:bg-white/10">
             <span className={`block h-full rounded-full ${done ? "bg-emerald-500" : "bg-brand dark:bg-brand-2"}`} style={{ width: `${p}%` }} />
           </span>
-          <span className="text-xs text-stone-500">{formatBRL(min.accumulatedCents)} de {formatBRL(min.minCents)} {min.basis === "COMMISSION" ? "em comissão" : "em vendas"} acumuladas</span>
+          <span className="text-xs text-stone-500">
+            {st?.usesBalance
+              ? `${formatBRL(min.accumulatedCents)} de comissão nova + ${formatBRL(min.baseCents)} de saldo já liberado · mínimo ${formatBRL(min.minCents)}`
+              : `${formatBRL(min.accumulatedCents)} de ${formatBRL(min.minCents)} ${min.basis === "COMMISSION" ? "em comissão" : "em vendas"} acumuladas`}
+          </span>
         </div>
       )}
       {kit && (

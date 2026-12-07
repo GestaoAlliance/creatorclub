@@ -144,7 +144,7 @@ export function moneyWhyInput(ledger: Ledger, release: ReleaseProgress, currentM
     releasedThrough: ledger.releasedThrough,
     balance: ledger.balance,
     currentMonth,
-    release: { minCents: release.minCents, basis: release.basis, accumulatedCents: release.accumulatedCents },
+    release: { minCents: release.minCents, basis: release.basis, accumulatedCents: release.accumulatedCents, baseCents: release.baseCents },
   };
 }
 

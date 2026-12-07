@@ -1,6 +1,6 @@
 import { formatBRL } from "./money";
 import { monthNamePt, nfBreakdown, type NfEntry } from "./nf-amount";
-import { nextMonthKey } from "./release";
+import { nextMonthKey, releaseStatus } from "./release";
 
 /**
  * D-WHYVALUE: a frase de "por que ela tem esse valor" embaixo de cada número de dinheiro (ficha, painel da lista e
@@ -14,7 +14,8 @@ export type MoneyWhyInput = {
   balance: { availableCents: number; heldCents: number; reservedCents: number };
   /** Mês de hoje no fuso da marca ("AAAA-MM"). */
   currentMonth: string;
-  release: { minCents: number | null; basis: "SALES" | "COMMISSION"; accumulatedCents: number };
+  /** D-MINBALANCE: `baseCents` = saldo disponível para saque que soma com o acumulado novo. */
+  release: { minCents: number | null; basis: "SALES" | "COMMISSION"; accumulatedCents: number; baseCents?: number };
   /** Ficha com a abertura ainda não aprovada: o disponível previsto já desconta o que foi pago antes (D-CREATORFILE). */
   pendingOpeningCents?: number;
 };
@@ -83,8 +84,16 @@ export function whyHeld(i: MoneyWhyInput): string {
     out.push(`Não liberou em ${closingDay(last)} porque ${what}${value} não ${verb} ao mínimo de ${formatBRL(minCents)}.`);
   }
   const closes = closingDay(i.currentMonth);
+  const st = releaseStatus({ accumulatedCents, minCents, baseCents: i.release.baseCents ?? 0 });
+  const base = formatBRL(Math.max(0, i.release.baseCents ?? 0));
   if (accumulatedCents >= minCents) {
     out.push(`${closed.length > 0 ? "Agora já passou" : "Já passou"} do mínimo de ${formatBRL(minCents)}: libera em ${closes}.`);
+  } else if (st.reached) {
+    out.push(`Somada ao saldo já liberado (${base}), passa do mínimo de ${formatBRL(minCents)}: libera em ${closes}.`);
+  } else if (st.usesBalance) {
+    out.push(
+      `Faltam ${formatBRL(st.missingCents)} de comissão para, somada ao saldo já liberado (${base}), chegar ao mínimo de ${formatBRL(minCents)}. Se não chegar até o fim de ${monthNamePt(i.currentMonth)}, continua guardada e soma com o mês seguinte.`,
+    );
   } else {
     out.push(
       `Faltam ${formatBRL(minCents - accumulatedCents)} ${basis === "COMMISSION" ? "de comissão" : "em vendas"} para o mínimo de ${formatBRL(minCents)}. Se não chegar até o fim de ${monthNamePt(i.currentMonth)}, continua guardada e soma com o mês seguinte.`,

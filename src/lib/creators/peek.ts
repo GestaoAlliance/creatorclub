@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { accumulatedSales, computeBalance, contractStatus, kitProgress, monthKey, parseKitTiers, releaseMinFor, whyAvailable, whyHeld, type KitProgress } from "@/domain";
+import { computeBalance, contractStatus, kitProgress, monthKey, parseKitTiers, releaseMinFor, whyAvailable, whyHeld, type KitProgress } from "@/domain";
 import type { Actor } from "@/lib/auth/actor";
 import { can } from "@/lib/auth/permissions";
 import { ledgerEntriesWithMonth, openReservations, releaseAmountsByMonth, releasedThroughFor, releaseProgress } from "@/lib/commission/release";
@@ -17,7 +17,7 @@ export type CreatorPeek = {
   contract: { start: string | null; end: string | null; status: "NONE" | "ACTIVE" | "EXPIRING" | "EXPIRED"; daysLeft: number | null };
   shipment: { status: string; day: Date } | null;
   /** Meta do mês (D-PERFBOARD, saiu do ranking do Desempenho): mínimo do contrato acumulado até hoje e a faixa do kit. */
-  goal: { min: { accumulatedCents: number; minCents: number; basis: "SALES" | "COMMISSION" } | null; kit: KitProgress | null; brandSlug: string } | null;
+  goal: { min: { accumulatedCents: number; baseCents: number; minCents: number; basis: "SALES" | "COMMISSION" } | null; kit: KitProgress | null; brandSlug: string } | null;
   events: TimelineEvent[];
 };
 
@@ -64,7 +64,7 @@ export async function creatorPeek(prisma: PrismaClient, actor: Actor | null, cre
             releasedThrough,
             balance: b,
             currentMonth: monthKey(now, c.brand.timezone),
-            release: { minCents: release.minCents, basis: release.basis, accumulatedCents: release.accumulatedCents },
+            release: { minCents: release.minCents, basis: release.basis, accumulatedCents: release.accumulatedCents, baseCents: release.baseCents },
           };
           return {
             availableCents: b.availableCents,
@@ -102,14 +102,10 @@ async function monthGoal(prisma: PrismaClient, c: GoalCreator, now: Date): Promi
   const minCents = releaseMinFor(c.categories, c.brand, c.contractTemplate);
   const tiers = parseKitTiers(c.contractTemplate?.kitTiers);
   if (minCents === null && tiers.length === 0) return null;
-  const [sales, basis, released] = await Promise.all([
-    releaseAmountsByMonth(prisma, [c.id], tz, "SALES"),
-    c.brand.releaseBasis === "COMMISSION" ? releaseAmountsByMonth(prisma, [c.id], tz, "COMMISSION") : Promise.resolve(null),
-    releasedThroughFor(prisma, [c.id]),
-  ]);
-  const byMonth = (basis ?? sales).get(c.id) ?? new Map<string, number>();
+  // D-MINBALANCE: o mínimo vem da mesma conta do portal (`releaseProgress`, com o saldo já liberado).
+  const [sales, release] = await Promise.all([releaseAmountsByMonth(prisma, [c.id], tz, "SALES"), releaseProgress(prisma, c.id, now)]);
   return {
-    min: minCents === null ? null : { accumulatedCents: accumulatedSales(byMonth, released.get(c.id) ?? null, current), minCents, basis: c.brand.releaseBasis },
+    min: minCents === null ? null : { accumulatedCents: release.accumulatedCents, baseCents: release.baseCents, minCents, basis: c.brand.releaseBasis },
     kit: tiers.length ? kitProgress(tiers, sales.get(c.id)?.get(current) ?? 0) : null,
     brandSlug: c.brand.slug,
   };

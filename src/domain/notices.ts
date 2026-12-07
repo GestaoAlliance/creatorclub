@@ -71,11 +71,14 @@ export const notices = {
     path: null,
   }),
   /** Fechamento do mês (dia 1) liberou comissão (D-CONTRACT). */
-  commissionReleased: (month: string, days: WithdrawalDays = DEFAULT_WITHDRAWAL_DAYS): Notice => ({
+  commissionReleased: (month: string, days: WithdrawalDays = DEFAULT_WITHDRAWAL_DAYS, withBalanceMinCents?: number): Notice => ({
     kind: "COMMISSION_RELEASED",
     dedupeKey: `release:${month}`,
     title: "Sua comissão foi liberada",
-    body: `O acumulado até ${monthName(month)} chegou ao mínimo do contrato e a comissão ficou disponível. Peça o saque ${requestDaysText(days)}, com a nota fiscal do valor total.`,
+    // D-MINBALANCE: liberou somando o saldo que ela já tinha (texto aprovado pela Vanessa).
+    body: withBalanceMinCents
+      ? `Sua comissão de ${monthName(month)}, somada ao saldo que você já tinha liberado, passou do mínimo de ${formatBRL(withBalanceMinCents)} e ficou disponível. Peça o saque ${requestDaysText(days)}, com a nota fiscal do valor total.`
+      : `O acumulado até ${monthName(month)} chegou ao mínimo do contrato e a comissão ficou disponível. Peça o saque ${requestDaysText(days)}, com a nota fiscal do valor total.`,
     path: "/saque",
   }),
   /** Kit do mês (D-KIT), de boas-vindas (D-WELCOMEKIT) ou da meta de vendas (D-GOALKIT; `month` = dia em que a janela começou). */

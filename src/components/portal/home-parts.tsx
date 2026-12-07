@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ChevronRight, ListChecks, TrendingUp } from "lucide-react";
-import { formatBRL, shortBRL } from "@/domain";
+import { formatBRL, releaseStatus, shortBRL } from "@/domain";
 import type { ReleaseProgress } from "@/lib/commission/release";
 import type { portalHomeExtras } from "@/lib/portal/motivation";
 import { ShareButton } from "./share-button";
@@ -44,9 +44,12 @@ export function HomeHero(p: {
   ugc: boolean;
 }) {
   const r = p.release;
-  const pct = r.minCents ? Math.min(100, Math.round((r.accumulatedCents / r.minCents) * 100)) : 0;
-  const reached = r.minCents !== null && r.accumulatedCents >= r.minCents;
-  const missing = r.minCents !== null ? Math.max(0, r.minCents - r.accumulatedCents) : 0;
+  // D-MINBALANCE: o saldo já liberado soma com a comissão nova.
+  const st = r.minCents !== null ? releaseStatus({ accumulatedCents: r.accumulatedCents, minCents: r.minCents, baseCents: r.baseCents }) : null;
+  const pct = st?.pct ?? 0;
+  const reached = st?.reached ?? false;
+  const missing = st?.missingCents ?? 0;
+  const anyNew = st !== null && !reached && missing === 0;
   const shareText = p.share ? `Use meu cupom ${p.share.code} na ${p.brandName}${p.share.discountBps ? ` e ganhe ${(p.share.discountBps / 100).toLocaleString("pt-BR")}% de desconto` : ""}:` : "";
   return (
     <section className="@container relative isolate overflow-hidden rounded-[32px] text-white shadow-[0_30px_60px_-34px_var(--brand)]">
@@ -58,9 +61,15 @@ export function HomeHero(p: {
           <div data-tour="minimo-mes" className="flex items-center gap-4">
             <Ring pct={pct} label={reached ? "pronto" : "da meta"} />
             <div className="min-w-0">
-              <p className="text-lg font-semibold leading-snug">{reached ? "Você bateu o mínimo!" : <>Faltam <M>{formatBRL(missing)}</M> {r.basis === "COMMISSION" ? "de comissão" : "em vendas"}</>}</p>
-              <p className="text-sm text-white/80">{reached ? `Sua comissão libera em ${day(r.nextClosingAt)}.` : `para liberar a comissão no fechamento (${day(r.nextClosingAt)}).`}</p>
-              <p className="mt-1 text-xs text-white/70"><M>{formatBRL(r.accumulatedCents)}</M> de <M>{formatBRL(r.minCents)}</M> acumulados</p>
+              <p className="text-lg font-semibold leading-snug">{reached ? "Você bateu o mínimo!" : anyNew ? "Seu saldo já passa do mínimo" : <>Faltam <M>{formatBRL(missing)}</M> {r.basis === "COMMISSION" ? "de comissão" : "em vendas"}</>}</p>
+              <p className="text-sm text-white/80">{reached ? `Sua comissão libera em ${day(r.nextClosingAt)}.` : anyNew ? `Qualquer comissão nova libera no fechamento (${day(r.nextClosingAt)}).` : `para liberar a comissão no fechamento (${day(r.nextClosingAt)}).`}</p>
+              <p className="mt-1 text-xs text-white/70">
+                {st?.usesBalance ? (
+                  <><M>{formatBRL(r.accumulatedCents)}</M> de comissão nova + <M>{formatBRL(r.baseCents)}</M> de saldo já liberado · mínimo <M>{formatBRL(r.minCents)}</M></>
+                ) : (
+                  <><M>{formatBRL(r.accumulatedCents)}</M> de <M>{formatBRL(r.minCents)}</M> acumulados</>
+                )}
+              </p>
             </div>
           </div>
         ) : (

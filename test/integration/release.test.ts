@@ -98,6 +98,39 @@ describe("fechamento mensal (D-CONTRACT, banco real)", () => {
     ]);
   });
 
+  it("D-MINBALANCE: comissão nova + saldo já liberado chega ao mínimo e libera; saque pedido não conta", async () => {
+    const a = await seedBrand(prisma);
+    await prisma.brand.update({ where: { id: a.brand.id }, data: { releaseBasis: "COMMISSION", releaseMinCents: 10_000, releaseMinPrescriberCents: 10_000 } });
+    await sale(a, "2026-10-20T12:00:00Z", 200_000); // R$ 300 de comissão em outubro
+    expect(await close(a.brand.id, T("2026-11-01T08:00:00Z"))).toBe(1);
+    await sale(a, "2026-11-10T12:00:00Z", 40_000); // R$ 60 em novembro: sozinha não chega a R$ 100
+    const p = await releaseProgress(prisma, a.creator.id, T("2026-11-20T12:00:00Z"));
+    expect(p).toMatchObject({ accumulatedCents: 6_000, baseCents: 30_000 });
+    expect(await close(a.brand.id, T("2026-12-01T08:00:00Z"))).toBe(1);
+    expect(await prisma.commissionRelease.findMany({ where: { creatorId: a.creator.id }, orderBy: { month: "asc" }, select: { month: true, salesCents: true, baseCents: true } })).toEqual([
+      { month: "2026-10", salesCents: 30_000, baseCents: 0 },
+      { month: "2026-11", salesCents: 6_000, baseCents: 30_000 },
+    ]);
+    const n = await prisma.notification.findFirstOrThrow({ where: { creatorId: a.creator.id, dedupeKey: "release:2026-11" }, select: { body: true } });
+    expect(n.body).toContain("somada ao saldo que você já tinha liberado");
+    expect((await creatorBalance(prisma, a.creator, "America/Sao_Paulo", T("2026-12-02T12:00:00Z"))).availableCents).toBe(36_000);
+
+    // Saque pedido de tudo: o saldo reservado não soma; R$ 15 de dezembro ficam guardados.
+    await prisma.withdrawal.create({ data: { brandId: a.brand.id, creatorId: a.creator.id, amountCents: 36_000, idempotencyKey: `withdrawal:${randomUUID()}` } });
+    await sale(a, "2026-12-10T12:00:00Z", 10_000);
+    expect((await releaseProgress(prisma, a.creator.id, T("2026-12-20T12:00:00Z"))).baseCents).toBe(0);
+    expect(await close(a.brand.id, T("2027-01-01T08:00:00Z"))).toBe(0);
+  });
+
+  it("D-MINBALANCE: trava do banco aceita comissão + saldo, nunca saldo negativo nem sem comissão nova", async () => {
+    const a = await seedBrand(prisma);
+    const base = { brandId: a.brand.id, creatorId: a.creator.id, minCents: 10_000 };
+    await expectDbError(prisma.commissionRelease.create({ data: { ...base, month: "2026-09", salesCents: 0, baseCents: 20_000 } }), /CommissionRelease_reached_min/);
+    await expectDbError(prisma.commissionRelease.create({ data: { ...base, month: "2026-09", salesCents: 6_000, baseCents: 3_000 } }), /CommissionRelease_reached_min/);
+    await expectDbError(prisma.commissionRelease.create({ data: { ...base, month: "2026-09", salesCents: 12_000, baseCents: -1 } }), /CommissionRelease_reached_min/);
+    await expect(prisma.commissionRelease.create({ data: { ...base, month: "2026-09", salesCents: 6_000, baseCents: 4_000 } })).resolves.toBeTruthy();
+  });
+
   it("prescritor precisa de R$ 1.000", async () => {
     const a = await seedBrand(prisma);
     await prisma.creator.update({ where: { id: a.creator.id }, data: { categories: ["PRESCRITOR"] } });
