@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { PrismaClient } from "@/generated/prisma/client";
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { addMonthsToDay, contractEndDay, applicationPriority, assertBps, notices, WELCOME_PRODUCTS, WELCOME_VIDEO_PRODUCTS, WELCOME_VIDEOS, welcomePreset, birthdayLabel, dayKey, parseBirthDate, filterApplications, findDuplicates, normalizeCouponCode, parseFollowers, selfApplicationMatch, usableHandle, validateNewCouponCode, wantedBrands, type ApplicationFilters, type DupSource } from "@/domain";
 import type { Actor } from "@/lib/auth/actor";
 import { brandsWith, can } from "@/lib/auth/permissions";
@@ -229,7 +229,7 @@ export async function listApplications(prisma: PrismaClient, actor: Actor | null
   // F2: repetidas — mesmo e-mail, CPF ou @ em outra candidata (qualquer situação) ou numa creator da marca.
   const brandIds = [...new Set(rows.map((r) => r.brandId))];
   const [others, accounts] = await Promise.all([
-    prisma.creatorApplication.findMany({ where: { brandId: { in: brandIds } }, select: { id: true, brandId: true, fullName: true, status: true, email: true, cpf: true, instagram: true } }),
+    prisma.creatorApplication.findMany({ where: { brandId: { in: brandIds } }, select: { id: true, brandId: true, fullName: true, status: true, email: true, cpf: true, instagram: true, creatorId: true } }),
     prisma.creator.findMany({ where: { brandId: { in: brandIds } }, select: { id: true, brandId: true, account: { select: { name: true, email: true, cpf: true, instagram: true } } } }),
   ]);
   const pool = (brandId: string): DupSource[] => [
@@ -295,7 +295,12 @@ export async function listApplications(prisma: PrismaClient, actor: Actor | null
         payoutAnswer: r.payoutAnswer,
         welcomeAnswer: r.welcomeAnswer,
         followersCount: parseFollowers(r.followers),
-        duplicates: findDuplicates(r, pool(r.brandId)).filter((d) => !(d.kind === "creator" && d.id === r.creatorId)),
+        // D-RETURNAPP: quem voltou das ativas não é repetida da própria creator nem das inscrições antigas dela.
+        duplicates: findDuplicates(r, pool(r.brandId)).filter(
+          (d) => !(d.kind === "creator" && (d.id === r.creatorId || d.id === r.returningCreatorId)) && !(d.kind === "candidata" && r.returningCreatorId && others.find((o) => o.id === d.id)?.creatorId === r.returningCreatorId),
+        ),
+        /** D-RETURNAPP: voltou das ativas (a aprovação reativa este cadastro). */
+        returningCreatorId: r.returningCreatorId,
       };
   }).map((a, i) => {
       const r = rows[i]!;
@@ -441,8 +446,14 @@ export async function approveApplication(
     throw new ApplicationError(`O cupom ${coupon.code} já existe nesta marca. Escolha outro.`);
   if (await prisma.creator.findFirst({ where: { brandId: app.brandId, pendingCouponCode: coupon.code }, select: { id: true } }))
     throw new ApplicationError(`O cupom ${coupon.code} já está reservado para outra creator esperando o contrato. Escolha outro.`);
-  const known = await prisma.creatorAccount.findUnique({ where: { email }, select: { creators: { select: { brandId: true } } } });
-  if (known?.creators.some((c) => c.brandId === app.brandId)) throw new ApplicationError("Esta pessoa já é creator nesta marca.");
+  // D-RETURNAPP: a creator que voltou das ativas é reativada (mesmo cadastro), não criada de novo.
+  const returning = app.returningCreatorId
+    ? await prisma.creator.findUnique({ where: { id: app.returningCreatorId }, select: { id: true, brandId: true, accountId: true, status: true, archivedAt: true, awaitingContractAt: true } })
+    : null;
+  if (app.returningCreatorId && (!returning || returning.brandId !== app.brandId || returning.status !== "INACTIVE" || returning.archivedAt || returning.awaitingContractAt))
+    throw new ApplicationError("Esta creator mudou de situação desde que voltou para Candidatas: confira a ficha dela.");
+  const known = await prisma.creatorAccount.findUnique({ where: { email }, select: { creators: { select: { id: true, brandId: true } } } });
+  if (known?.creators.some((c) => c.brandId === app.brandId && c.id !== returning?.id)) throw new ApplicationError("Esta pessoa já é creator nesta marca.");
   // D-MULTIBRAND (2026-11-07, muda D-BRANDISOLATION): a gestora da marca aprova quem já é creator de outra marca; a conta
   // (dados da pessoa) é a mesma, mas vendas, saldo, cupom e contrato de cada marca continuam separados.
   let shopifyId: string | null = null;
@@ -464,7 +475,7 @@ export async function approveApplication(
       let account = await tx.creatorAccount.findUnique({ where: { email }, select: { id: true, instagram: true, tiktok: true, birthDate: true } });
       if (account) {
         const already = await tx.creator.findUnique({ where: { brandId_accountId: { brandId: app.brandId, accountId: account.id } }, select: { id: true } });
-        if (already) throw new ApplicationError("Esta pessoa já é creator nesta marca.");
+        if (already && already.id !== returning?.id) throw new ApplicationError("Esta pessoa já é creator nesta marca.");
         // M4.2 (D-TAGS): o nascimento da candidatura também completa a conta (sem trocar o que ela já tem).
         if ((!account.instagram && instagram) || (!account.tiktok && tiktok) || (!account.birthDate && app.birthDate)) {
           await tx.creatorAccount.update({ where: { id: account.id }, data: { instagram: account.instagram ?? instagram, tiktok: account.tiktok ?? tiktok, birthDate: account.birthDate ?? app.birthDate } });
@@ -485,14 +496,11 @@ export async function approveApplication(
           select: { id: true, instagram: true, tiktok: true, birthDate: true },
         });
       }
-      const creator = await tx.creator.create({
-        data: {
-          brandId: app.brandId,
-          accountId: account.id,
+      if (returning && returning.accountId !== account.id) throw new ApplicationError("O e-mail não é o do cadastro desta creator.");
+      const fields = {
           categories: [input.category],
           status: "ACTIVE",
           activatedAt: now,
-          source: "hunter_form",
           // Creator nova não tem pagamento antigo a abater (D-ONBOARD): saque liberado e conferência dispensada.
           withdrawalsUnlockedAt: now,
           withdrawalsUnlockedById: actor.userId,
@@ -515,8 +523,17 @@ export async function approveApplication(
           // D-GOALKIT: as janelas da meta de vendas (45 dias, depois 30) começam na aprovação (com Autentique, na assinatura).
           goalStartAt: autentique ? null : new Date(`${start}T00:00:00Z`),
           welcomeVideos: input.welcomeWithVideos ? WELCOME_VIDEOS : 0,
-        },
-      });
+      } satisfies Prisma.CreatorUncheckedUpdateInput;
+      let creator: { id: string };
+      if (returning) {
+        // D-RETURNAPP: reativa o mesmo cadastro; a taxa antiga (se houver) termina agora e vale a desta aprovação.
+        const { count } = await tx.creator.updateMany({ where: { id: returning.id, status: "INACTIVE", awaitingContractAt: null }, data: { ...fields, deactivatedAt: null } });
+        if (count === 0) throw new ApplicationError("Esta creator mudou de situação desde que voltou para Candidatas: confira a ficha dela.");
+        await tx.commissionPolicy.updateMany({ where: { creatorId: returning.id, validTo: null, validFrom: { lt: now } }, data: { validTo: now } });
+        creator = { id: returning.id };
+      } else {
+        creator = await tx.creator.create({ data: { ...fields, brandId: app.brandId, accountId: account.id, source: "hunter_form" }, select: { id: true } });
+      }
       if (autentique) {
         // D-CONTRACTFLOW: o contrato sai sozinho (tarefa gravada junto com a creator).
         await enqueueCreatorContract(tx, app.brandId, creator.id, now);
@@ -529,7 +546,9 @@ export async function approveApplication(
         });
         // D-D4SIGN: 1 produto de boas-vindas em todas as marcas, para ela escolher na aba Pedidos; D-WELCOMEVIDEO: 2 na Opção 2.
         const month = start.slice(0, 7);
-        await tx.kitGrant.create({ data: { brandId: app.brandId, creatorId: creator.id, kind: "WELCOME", month, salesCents: 0, products: welcomeProducts, presetProductIds: welcomePreset(brand, welcomeProducts) } });
+        // D-RETURNAPP: quem voltou das ativas e já tem o envio inicial (ainda não escolhido) fica com ele.
+        if (!returning || !(await tx.kitGrant.findFirst({ where: { creatorId: creator.id, kind: "WELCOME" }, select: { id: true } })))
+          await tx.kitGrant.create({ data: { brandId: app.brandId, creatorId: creator.id, kind: "WELCOME", month, salesCents: 0, products: welcomeProducts, presetProductIds: welcomePreset(brand, welcomeProducts) } });
         await notify(tx, [{ brandId: app.brandId, creatorId: creator.id, notice: notices.kitAvailable("WELCOME", month, welcomeProducts, brand.slug) }]);
       }
       await tx.commissionPolicy.create({
@@ -548,7 +567,7 @@ export async function approveApplication(
           action: "application.approved",
           entity: "CreatorApplication",
           entityId: app.id,
-          after: { creatorId: creator.id, coupon: coupon.code, shopifyId, receivesAsIndividual: input.receivesAsIndividual ?? cnpjDigits.length !== 14, contractTemplateId: template?.id ?? null, awaitingContract: autentique, contractStart: autentique ? null : start, welcomeProducts, welcomeVideos: input.welcomeWithVideos ? WELCOME_VIDEOS : 0, category: input.category, rateBps: input.rateBps, discountBps: input.discountBps },
+          after: { creatorId: creator.id, reactivated: returning ? true : undefined, coupon: coupon.code, shopifyId, receivesAsIndividual: input.receivesAsIndividual ?? cnpjDigits.length !== 14, contractTemplateId: template?.id ?? null, awaitingContract: autentique, contractStart: autentique ? null : start, welcomeProducts, welcomeVideos: input.welcomeWithVideos ? WELCOME_VIDEOS : 0, category: input.category, rateBps: input.rateBps, discountBps: input.discountBps },
         },
       });
       return { creatorId: creator.id, accountId: account.id, couponCode: coupon.code, awaitingContract: autentique };
@@ -580,7 +599,7 @@ export type StaffApplicationInput = {
   address?: string;
 };
 
-const KIND_ANSWER: Record<Category, string> = { INFLUENCER: "Influencer", UGC: "UGC", PRESCRITOR: "Prescritor" };
+export const KIND_ANSWER: Record<Category, string> = { INFLUENCER: "Influencer", UGC: "UGC", PRESCRITOR: "Prescritor" };
 
 /**
  * "Nova candidata" (M4.1, D-MANUALAPP): quem não veio por formulário entra pela equipe (Gestão e super admin) e segue

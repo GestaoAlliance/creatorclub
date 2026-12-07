@@ -15,7 +15,8 @@ export async function originsFor(prisma: PrismaClient, creatorIds: readonly stri
   if (!creatorIds.length) return new Map();
   const [apps, creators] = await Promise.all([
     prisma.creatorApplication.findMany({
-      where: { creatorId: { in: [...creatorIds] } },
+      // D-RETURNAPP: a candidatura de volta (source = returned) não muda a origem.
+      where: { creatorId: { in: [...creatorIds] }, source: { not: "returned" } },
       orderBy: { submittedAt: "asc" },
       select: { creatorId: true, source: true, submittedAt: true, campaignTag: true, heardFrom: true, hunterLink: { select: { user: { select: { id: true, name: true } } } }, _count: { select: { prospects: true } } },
     }),
@@ -47,7 +48,7 @@ export async function setCreatorOrigin(prisma: PrismaClient, actor: Actor | null
   const c = await prisma.creator.findUnique({ where: { id: creatorId }, select: { brandId: true, originKind: true, originHunterId: true, originNote: true } });
   if (!c) throw new OriginError("Creator não encontrada.");
   if (!actor || !can(actor.grants, "creators.edit", c.brandId)) throw new OriginError("Sem permissão.");
-  if ((await prisma.creatorApplication.count({ where: { creatorId } })) > 0) throw new OriginError("Esta creator veio de uma inscrição; a origem é a da inscrição.");
+  if ((await prisma.creatorApplication.count({ where: { creatorId, source: { not: "returned" } } })) > 0) throw new OriginError("Esta creator veio de uma inscrição; a origem é a da inscrição.");
   const kind = input.kind.trim();
   if (kind && !MANUAL_ORIGIN_KINDS.includes(kind as OriginKind)) throw new OriginError("Origem inválida.");
   const note = input.note?.trim().replace(/\s+/g, " ").slice(0, 200) || null;
@@ -85,7 +86,7 @@ export async function originSummary(prisma: PrismaClient, actor: Actor | null, b
   const [creators, apps] = await Promise.all([
     prisma.creator.findMany({ where: { brandId, archivedAt: null }, select: { id: true, status: true, createdAt: true } }),
     prisma.creatorApplication.findMany({
-      where: { brandId, ...(range ? { submittedAt: range } : {}) },
+      where: { brandId, source: { not: "returned" }, ...(range ? { submittedAt: range } : {}) },
       select: { source: true, submittedAt: true, status: true, campaignTag: true, hunterLink: { select: { user: { select: { id: true, name: true } } } }, _count: { select: { prospects: true } } },
     }),
   ]);

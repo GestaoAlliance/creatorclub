@@ -139,6 +139,9 @@ export async function chooseKit(
   }
   const creator = await prisma.creator.findUniqueOrThrow({ where: { id: ctx.creatorId }, include: { account: true } });
   if (creator.status === "DEACTIVATED") throw new ShipmentError("Creator desligada não recebe envio.");
+  // D-RETURNAPP: voltou para Candidatas: o envio inicial espera a nova aprovação e o contrato.
+  if (await prisma.creatorApplication.findFirst({ where: { returningCreatorId: ctx.creatorId, status: "NEW" }, select: { id: true } }))
+    throw new ShipmentError("Seu cadastro está em análise: o pedido libera depois da aprovação e do contrato.");
   const address = addressOf(creator.account);
   if (!address) throw new ShipmentError("Cadastre o endereço de entrega antes de escolher o kit.");
   const allowed = preset ?? (await kitProducts(prisma, kit.brandId));
