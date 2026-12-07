@@ -112,9 +112,10 @@ export function CancelForm({ shipmentId, hasKit = false, purchase = false }: { s
 }
 
 /** D-KITAPPROVAL: aprovar o pedido da creator ou recusar com motivo (ela vê o motivo e escolhe de novo). */
-export function ApprovalForms({ shipmentId }: { shipmentId: string }) {
+export function ApprovalForms({ shipmentId, welcome = false }: { shipmentId: string; welcome?: boolean }) {
   const [okState, approve, approving] = useActionState(approveAction, undefined);
   const [noState, reject, rejecting] = useActionState(rejectAction, undefined);
+  const [elsewhere, setElsewhere] = useState(false);
   return (
     <div className="flex flex-col gap-2">
       <form action={approve}>
@@ -122,10 +123,30 @@ export function ApprovalForms({ shipmentId }: { shipmentId: string }) {
         <button className={`${ui.btnSm} self-start`} disabled={approving}>Aprovar pedido</button>
       </form>
       <Msg state={okState} />
-      <form action={reject} className="flex flex-wrap items-center gap-2">
+      <form action={reject} className="flex flex-col gap-2">
         <input type="hidden" name="shipmentId" value={shipmentId} />
-        <input name="reason" placeholder="Motivo para recusar (ela vê no portal)" className={`${ui.inputSm} min-w-0 flex-1`} />
-        <button className={ui.dangerSm} disabled={rejecting}>Recusar</button>
+        <div className="flex flex-wrap items-center gap-2">
+          <input name="reason" placeholder="Motivo para recusar (ela vê no portal)" className={`${ui.inputSm} min-w-0 flex-1`} />
+          <button className={ui.dangerSm} disabled={rejecting}>Recusar</button>
+        </div>
+        {/* D-RECEIVEDELSEWHERE: só no kit de boas-vindas. Sem marcar, o kit volta para ela escolher de novo. */}
+        {welcome && (
+          <>
+            <label className="flex items-center gap-1.5 text-xs">
+              <input type="checkbox" name="elsewhere" checked={elsewhere} onChange={(e) => setElsewhere(e.target.checked)} className="size-3.5" />
+              Ela já recebeu os produtos fora do Creator Club (o kit de boas-vindas fecha e não volta para ela pedir)
+            </label>
+            {elsewhere && (
+              <div className="flex flex-wrap items-center gap-2">
+                <input name="receivedFrom" placeholder="Onde recebeu (ex.: TikTok Shop)" defaultValue="TikTok Shop" className={`${ui.inputSm} min-w-40 flex-1`} />
+                <label className="flex items-center gap-1.5 text-xs text-stone-500">
+                  Quando (se souber)
+                  <input type="date" name="receivedAt" className={ui.inputSm} />
+                </label>
+              </div>
+            )}
+          </>
+        )}
       </form>
       <Msg state={noState} />
     </div>

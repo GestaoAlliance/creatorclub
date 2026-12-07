@@ -16,6 +16,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   SHIPPED: { label: "A caminho", cls: "bg-violet-500/15 text-violet-900 dark:text-violet-200" },
   DELIVERED: { label: "Entregue", cls: "bg-emerald-500/15 text-emerald-900 dark:text-emerald-200" },
   CANCELLED: { label: "Cancelado", cls: "bg-stone-500/15 text-stone-700 dark:text-stone-300" },
+  ELSEWHERE: { label: "Recebido fora do Creator Club", cls: "bg-teal-500/15 text-teal-900 dark:text-teal-200" },
 };
 
 const date = (d: Date | null) => (d ? new Date(d).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : null);
@@ -25,7 +26,9 @@ const ALL = "todos";
 export function ShipmentHistoryCard({ h }: { h: ShipmentHistory }) {
   const [month, setMonth] = useState(ALL);
   const list = month === ALL ? h.shipments : h.shipments.filter((s) => s.month === month);
-  const sent = h.shipments.filter((s) => s.status !== "CANCELLED").length;
+  const cancelled = h.shipments.filter((s) => s.status === "CANCELLED").length;
+  const outside = h.shipments.filter((s) => s.status === "ELSEWHERE").length;
+  const sent = h.shipments.length - cancelled - outside;
   return (
     <Card title="Histórico de envios" icon={<Package className="size-4" />}>
       {h.shipments.length === 0 ? (
@@ -34,7 +37,8 @@ export function ShipmentHistoryCard({ h }: { h: ShipmentHistory }) {
         <>
           <p className={ui.hint}>
             {sent} {sent === 1 ? "envio" : "envios"}
-            {h.shipments.length > sent && ` e ${h.shipments.length - sent} cancelado${h.shipments.length - sent === 1 ? "" : "s"}`}
+            {cancelled > 0 && `, ${cancelled} cancelado${cancelled === 1 ? "" : "s"}`}
+            {outside > 0 && `, ${outside} recebido${outside === 1 ? "" : "s"} fora do Creator Club`}
             {h.otherBrands.length > 0 && `, incluindo ${h.otherBrands.join(" e ")}`}. Mês do pedido.
           </p>
           <nav aria-label="Mês" className="flex flex-wrap gap-2">
@@ -66,14 +70,23 @@ export function ShipmentHistoryCard({ h }: { h: ShipmentHistory }) {
                     {s.balanceCents !== null && <span className={ui.hint}>{formatBRL(s.balanceCents)} do saldo</span>}
                     <span className={`ml-auto rounded-full px-2.5 py-0.5 text-xs font-semibold ${st?.cls ?? ""}`}>{st?.label ?? s.status}</span>
                   </div>
-                  {s.items.length > 0 ? <p className="text-sm">{s.items.map((i) => `${i.quantity}× ${i.title}`).join(" · ")}</p> : <p className={ui.hint}>Produtos não informados.</p>}
-                  <ol className="flex flex-wrap gap-1.5 text-xs">
+                  {s.elsewhereFrom !== null ? (
+                    <p className="text-sm">
+                      Recebeu por {s.elsewhereFrom}
+                      {s.deliveredAt ? ` em ${date(s.deliveredAt)}` : " (data não informada)"}. O kit fechou no Creator Club.
+                    </p>
+                  ) : s.items.length > 0 ? (
+                    <p className="text-sm">{s.items.map((i) => `${i.quantity}× ${i.title}`).join(" · ")}</p>
+                  ) : (
+                    <p className={ui.hint}>Produtos não informados.</p>
+                  )}
+                  {s.elsewhereFrom === null && <ol className="flex flex-wrap gap-1.5 text-xs">
                     {steps.map((step) => (
                       <li key={step.label} className={`rounded-full px-2.5 py-1 ${step.at ? "bg-emerald-500/10" : "bg-stone-500/8 text-stone-500"}`}>
                         {step.label} {date(step.at) ?? "—"}
                       </li>
                     ))}
-                  </ol>
+                  </ol>}
                   {(s.trackingCode || s.olistOrderNumber) && (
                     <p className={ui.hint}>
                       {s.trackingCode && (

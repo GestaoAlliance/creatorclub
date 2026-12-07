@@ -116,7 +116,7 @@ export function ShipmentList({
                     {s.status !== "CANCELLED" && <Steps s={s} />}
                     {s.status === "AWAITING_APPROVAL" && <p className="text-xs text-stone-500">Pedido recebido: a equipe vai conferir e aprovar antes do envio.</p>}
                     {s.status === "CANCELLED" && s.rejectReason && (
-                      <p className="text-xs text-red-700 dark:text-red-400">Pedido não aprovado: {s.rejectReason} {s.note?.startsWith("Compra com o saldo") ? <>O valor voltou para o seu saldo.</> : !s.note?.startsWith("Pedido da creator") && <>Você pode escolher de novo em &quot;Liberado para você pedir&quot;.</>}</p>
+                      <p className="text-xs text-red-700 dark:text-red-400">Pedido não aprovado: {s.rejectReason} {s.receivedElsewhere ? null : s.note?.startsWith("Compra com o saldo") ? <>O valor voltou para o seu saldo.</> : !s.note?.startsWith("Pedido da creator") && <>Você pode escolher de novo em &quot;Liberado para você pedir&quot;.</>}</p>
                     )}
                     {s.status === "SHIPPED" && eta && (
                       <p className="flex items-center gap-1.5 text-sm font-medium"><CalendarClock className="size-4 text-brand dark:text-brand-2" />Previsão de chegada: até {day(eta)}</p>

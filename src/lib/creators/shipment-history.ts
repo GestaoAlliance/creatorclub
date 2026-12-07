@@ -31,6 +31,8 @@ export type HistoryShipment = {
   /** Compra com o saldo (D-SHOPBALANCE), em centavos. */
   balanceCents: number | null;
   review: { rating: number; comment: string | null } | null;
+  /** D-RECEIVEDELSEWHERE: recebido fora do Creator Club (ex.: "TikTok Shop"); status "ELSEWHERE", sem produtos. */
+  elsewhereFrom: string | null;
   month: string;
 };
 
@@ -72,6 +74,20 @@ export async function creatorShipmentHistory(prisma: PrismaClient, actor: Actor,
       review: { select: { rating: true, comment: true } },
     },
   });
+  // D-RECEIVEDELSEWHERE: kit fechado porque ela já recebeu fora do Creator Club (data = quando recebeu, se souberem).
+  const outside = await prisma.kitGrant.findMany({
+    where: { creatorId: { in: visible.map((s) => s.id) }, status: "RECEIVED" },
+    select: { id: true, brandId: true, kind: true, receivedFrom: true, receivedAt: true, receivedMarkedAt: true, brand: { select: { name: true } } },
+  });
+  const fromOutside = outside.map((k): HistoryShipment => {
+    const at = k.receivedAt ?? k.receivedMarkedAt!;
+    return {
+      id: k.id, brandId: k.brandId, brandName: k.brand.name, own: k.brandId === c.brandId, status: "ELSEWHERE",
+      kit: KIT_KIND_LABEL[k.kind] ?? null, items: [], createdAt: at, approvedAt: null, shippedAt: null, deliveredAt: k.receivedAt, deliveredBy: null,
+      cancelledAt: null, rejectReason: null, carrier: null, trackingCode: null, olistOrderNumber: null, balanceCents: null, review: null,
+      elsewhereFrom: k.receivedFrom, month: dayKey(at, c.brand.timezone).slice(0, 7),
+    };
+  });
   const shipments = rows.map((s): HistoryShipment => ({
     id: s.id,
     brandId: s.brandId,
@@ -92,8 +108,9 @@ export async function creatorShipmentHistory(prisma: PrismaClient, actor: Actor,
     olistOrderNumber: s.olistOrderNumber,
     balanceCents: s.balanceCents,
     review: s.review,
+    elsewhereFrom: null,
     month: dayKey(s.createdAt, c.brand.timezone).slice(0, 7),
-  }));
+  })).concat(fromOutside).sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime());
   const counts = new Map<string, number>();
   for (const s of shipments) counts.set(s.month, (counts.get(s.month) ?? 0) + 1);
   return {
