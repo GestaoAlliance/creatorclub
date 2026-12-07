@@ -324,6 +324,12 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-426 — 2026-12-07 — Por que ela tem cada valor, em cada cartão (D-WHYVALUE)
+
+- `src/domain/money-why.ts`: `whyHeld` e `whyAvailable` montam a frase a partir do extrato inteiro e da regra de liberação da marca.
+- Ficha (4 cartões), painel rápido da lista (3 cartões) e portal (topo do Saque e "A liberar") mostram a frase sempre à vista.
+- Testes: `test/money-why.test.ts` (caso da Juliana na VermeFree) e frase no `statement.test.ts`. typecheck, 441 unitários e 400 de integração passando.
+
 ### CP-425 — 2026-12-07 — Extrato: "Já pago antes do Creator Club" em aba própria (D-OPENINGSPLIT)
 
 - `statementForMonth` põe o OPENING_BALANCE na aba `ja-pago` (depois dos meses); o mês padrão é o mais recente real.

@@ -1,8 +1,8 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { dayKey, isInsideWithdrawalWindow, monthKey, nfBreakdown, nfData, type Balance, type NfData } from "@/domain";
+import { dayKey, isInsideWithdrawalWindow, monthKey, nfBreakdown, nfData, whyAvailable, whyHeld, type Balance, type NfData } from "@/domain";
 import { releaseProgress, type ReleaseProgress } from "@/lib/commission/release";
 import { calendarOf } from "@/lib/brands/calendar";
-import { isStatementTab, readLedger, statementForMonth, type Statement } from "@/lib/commission/statement";
+import { isStatementTab, moneyWhyInput, readLedger, statementForMonth, type Statement } from "@/lib/commission/statement";
 import { PortalError, type PortalContext } from "./context";
 
 /**
@@ -35,6 +35,8 @@ export type WithdrawalTab = {
   blocks: WithdrawalBlock[];
   withdrawals: { id: string; requestedAt: Date; amountCents: number; status: keyof typeof WITHDRAWAL_STATUS_LABEL; approvedAt: Date | null; decidedAt: Date | null; note: string | null; pixReference: string | null; remittanceId: string | null; bankResult: string | null; bankNote: string | null }[];
   statement: Statement;
+  /** D-WHYVALUE: frases de "por que você tem esse valor" no disponível e no a liberar. */
+  why: { available: string; held: string };
   /** D-NFAMOUNT: valor da nota com a conta aberta (comissão por mês, já pago, saques) e o que entra na próxima. */
   nfAmount: ReturnType<typeof nfBreakdown> & { legacy: { day: string; cents: number }[] };
   /** D-CALENDAR: o mês da creator (enviar a nota, receber, liberar a próxima comissão). */
@@ -96,6 +98,10 @@ export async function portalWithdrawalTab(
     blocks,
     withdrawals,
     statement: statementForMonth(ledger, opts.month, monthKey(now, brand.timezone)),
+    why: (() => {
+      const w = moneyWhyInput(ledger, release, monthKey(now, brand.timezone));
+      return { available: whyAvailable(w), held: whyHeld(w) };
+    })(),
     calendar: { month: monthKey(now, brand.timezone), today: Number(dayKey(now, brand.timezone).slice(8, 10)), ...calendarOf(brand, now) },
     nfAmount: {
       ...nfBreakdown(ledger.lines, ledger.releasedThrough, ledger.balance.reservedCents, ledger.balance.availableCents),

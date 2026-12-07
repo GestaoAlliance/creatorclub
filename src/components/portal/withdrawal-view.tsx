@@ -71,6 +71,8 @@ export function WithdrawalView({ tab, base, justRequested = false, days, extras 
             </span>
           </div>
           <p className={`text-4xl font-semibold tabular-nums ${balance.availableCents < 0 ? "text-red-200" : ""}`}><span className="money">{formatBRL(balance.availableCents)}</span></p>
+          {/* D-WHYVALUE: a conta do valor, sempre à vista. */}
+          <p className="-mt-2 text-sm text-white/90">{tab.why.available}</p>
           {/* D-NFAMOUNT: o valor exato da nota (ou do recibo), para copiar. */}
           {showNf && (
             <div className="flex flex-wrap items-center gap-2 text-sm text-white/90">
@@ -98,13 +100,8 @@ export function WithdrawalView({ tab, base, justRequested = false, days, extras 
               <span className="truncate text-[11px] text-stone-500 dark:text-stone-300">pedidos em andamento</span>
             </div>
           </div>
-          {tab.release.minCents !== null && balance.heldCents > 0 && (
-            <p className="rounded-2xl bg-white/15 px-4 py-2.5 text-sm">
-              {tab.release.accumulatedCents >= tab.release.minCents
-                ? <>Em {day(tab.release.nextClosingAt)} libera <strong className="money">{formatBRL(balance.heldCents)}</strong>: você já bateu o mínimo.</>
-                : <><strong className="money">{formatBRL(balance.heldCents)}</strong> libera quando a sua {releaseWhat(tab.release)} chegar a {formatBRL(tab.release.minCents)} (faltam {formatBRL(tab.release.minCents - tab.release.accumulatedCents)}).</>}
-            </p>
-          )}
+          {/* D-WHYVALUE: de que meses vem o "a liberar", por que ainda não liberou e quando libera. */}
+          {balance.heldCents > 0 && <p className="rounded-2xl bg-white/15 px-4 py-2.5 text-sm"><strong>A liberar:</strong> {tab.why.held}</p>}
         </div>
       </section>
 
