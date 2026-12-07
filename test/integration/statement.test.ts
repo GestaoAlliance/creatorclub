@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
+import { whyAvailable, whyHeld } from "@/domain";
 import { loadActor } from "@/lib/auth/actor";
 import { creatorStatement, OPENING_TAB, statementTabLabel } from "@/lib/commission/statement";
 import { commissionEntry, seedBrand, testClient } from "./fixtures";
@@ -117,5 +118,11 @@ describe("saldo e extrato (banco real)", () => {
     expect(paid.lines.map((l) => [l.type, l.amountCents])).toEqual([["OPENING_BALANCE", -30_000]]);
     expect(statementTabLabel(OPENING_TAB)).toBe("Já pago antes do Creator Club");
     expect(statementTabLabel("2026-11")).toBe("11/26");
+    // D-WHYVALUE: a frase dos cartões sai do extrato inteiro e fecha com o valor do cartão.
+    const norm = (t: string) => t.replace(/\u00a0/g, " ");
+    expect(st.balance.availableCents).toBe(-30_000);
+    expect(norm(whyAvailable(st.why))).toBe("Já pago antes do Creator Club −R$ 300,00. Fica negativo e é descontado das próximas comissões.");
+    const held = norm(whyHeld(st.why));
+    expect(held.startsWith("Comissões de setembro R$ 500,00 + novembro R$ 59,85. Não liberou em 01/12 porque")).toBe(true);
   });
 });

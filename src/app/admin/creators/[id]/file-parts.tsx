@@ -17,7 +17,7 @@ const MONTH = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "o
 const monthLabel = (m: string) => MONTH[Number(m.slice(5)) - 1]!;
 const date = (d: Date | null) => (d ? d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "—");
 
-export type HeroTile = { label: string; value: string; hint?: ReactNode; tone?: "red" | "amber" | undefined };
+export type HeroTile = { label: string; value: string; hint?: ReactNode; tone?: "red" | "amber" | undefined; /** D-WHYVALUE: por que ela tem esse valor (sempre à vista). */ why?: string };
 
 /** Faixa da marca da ficha (D-CREATORFILE): quem é, situação, redes, cupom com o link e os números em vidro fosco. */
 export function FileHero(p: {
@@ -107,6 +107,7 @@ export function FileHero(p: {
                 <span className="truncate text-[11px] font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-300">{t.label}</span>
                 <span className={`whitespace-nowrap text-[clamp(1rem,5cqi,1.6rem)] font-semibold tabular-nums leading-tight ${t.tone === "red" ? "text-red-700 dark:text-red-400" : t.tone === "amber" ? "text-amber-700 dark:text-amber-300" : ""}`}>{t.value}</span>
                 {t.hint && <span className="truncate text-[11px] text-stone-500 dark:text-stone-300">{t.hint}</span>}
+                {t.why && <span className="mt-1 border-t border-stone-900/10 pt-1.5 text-[11px] leading-snug text-stone-600 dark:border-white/15 dark:text-stone-200">{t.why}</span>}
               </div>
             ))}
           </div>

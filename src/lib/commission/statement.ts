@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { computeBalance, entryMonth, isHeldByRelease, isMonthKey, monthKey, type Balance, type LedgerType } from "@/domain";
+import { computeBalance, entryMonth, isHeldByRelease, isMonthKey, monthKey, type Balance, type LedgerType, type MoneyWhyInput } from "@/domain";
 import type { Actor } from "@/lib/auth/actor";
 import { can } from "@/lib/auth/permissions";
 import { openReservations, releaseProgress, releasedThroughFor, type ReleaseProgress } from "./release";
@@ -136,17 +136,30 @@ export function statementForMonth(
   };
 }
 
+/** D-WHYVALUE: o que as telas precisam para escrever "por que ela tem esse valor" (a liberar e disponível). */
+export function moneyWhyInput(ledger: Ledger, release: ReleaseProgress, currentMonth: string): MoneyWhyInput {
+  const isOrder = (t: LedgerType) => t === "COMMISSION" || t === "REVERSAL";
+  return {
+    entries: ledger.lines.map((l) => ({ type: l.type, amountCents: l.amountCents, month: l.month, held: !isOrder(l.type) && l.held })),
+    releasedThrough: ledger.releasedThrough,
+    balance: ledger.balance,
+    currentMonth,
+    release: { minCents: release.minCents, basis: release.basis, accumulatedCents: release.accumulatedCents },
+  };
+}
+
 export async function creatorStatement(
   prisma: PrismaClient,
   actor: Actor | null,
   creatorId: string,
   opts: { month?: string; now?: Date } = {},
-): Promise<Statement & { release: ReleaseProgress }> {
+): Promise<Statement & { release: ReleaseProgress; why: MoneyWhyInput }> {
   const creator = await prisma.creator.findUnique({ where: { id: creatorId }, include: { brand: { select: { timezone: true } } } });
   if (!creator) throw new StatementError("Creator não encontrada.");
   if (!actor || !can(actor.grants, "money.view", creator.brandId)) throw new StatementError("Sem permissão.");
   if (opts.month !== undefined && !isStatementTab(opts.month)) throw new StatementError("Mês inválido.");
   const now = opts.now ?? new Date();
   const [ledger, release] = await Promise.all([readLedger(prisma, creator, now), releaseProgress(prisma, creator.id, now)]);
-  return { ...statementForMonth(ledger, opts.month, monthKey(now, creator.brand.timezone)), release };
+  const current = monthKey(now, creator.brand.timezone);
+  return { ...statementForMonth(ledger, opts.month, current), release, why: moneyWhyInput(ledger, release, current) };
 }

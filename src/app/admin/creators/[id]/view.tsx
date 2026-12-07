@@ -30,7 +30,7 @@ import { UgcVideosCard } from "./ugc-card";
 import { ContractFileForm } from "./contract-file";
 import { PeriodPicker } from "@/components/staff/period-picker";
 import { SalesTable } from "@/app/admin/vendas/sales-table";
-import { periodPhrase, pickPeriod } from "@/domain";
+import { periodPhrase, pickPeriod, whyAvailable, whyHeld } from "@/domain";
 import type { creatorPeriodSales } from "@/lib/sales/creator-period";
 import { CompareCard, FileHero, MonthlyCard, NeedsList, ProductsCard, ShipmentCard, type HeroTile } from "./file-parts";
 import type { CreatorInsights } from "@/lib/creators/insights";
@@ -159,21 +159,36 @@ export function CreatorProfileView({ p, st, terms, contract, requestId, numbers,
   const phrase = picked ? periodPhrase(picked) : "nos últimos 30 dias";
   if (numbers && period?.sales && picked) {
     const s = period.sales;
-    tiles.push({ label: `Vendas · ${picked.label}`, value: formatBRL(s.salesCents), hint: `${s.orders} ${s.orders === 1 ? "pedido" : "pedidos"} · comissão ${formatBRL(s.commissionCents)}` });
+    tiles.push({
+      label: `Vendas · ${picked.label}`,
+      value: formatBRL(s.salesCents),
+      hint: `${s.orders} ${s.orders === 1 ? "pedido" : "pedidos"} · comissão ${formatBRL(s.commissionCents)}`,
+      why: s.orders === 0
+        ? `Nenhum pedido pago ${phrase}${mainCoupon ? ` com o cupom ${mainCoupon.code}` : ""}.`
+        : `${s.orders} ${s.orders === 1 ? "pedido pago" : "pedidos pagos"} ${phrase}${mainCoupon ? ` com o cupom ${mainCoupon.code}` : ""}. A venda conta no dia em que o pagamento cai. Comissão dessas vendas: ${formatBRL(s.commissionCents)}.`,
+    });
   } else if (numbers) {
     tiles.push({ label: "Vendas em 30 dias", value: formatBRL(numbers.last30.salesCents), hint: `${numbers.last30.orders} ${numbers.last30.orders === 1 ? "pedido" : "pedidos"} · ticket ${formatBRL(numbers.last30.ticketCents)}` });
   }
   if (numbers) {
-    tiles.push({ label: "Aguardando pagamento", value: formatBRL(numbers.pending.salesCents), hint: `${numbers.pending.orders} ${numbers.pending.orders === 1 ? "pedido" : "pedidos"}${numbers.pending.commissionCents !== null ? ` · ≈ ${formatBRL(numbers.pending.commissionCents)} de comissão` : ""}` });
+    tiles.push({
+      label: "Aguardando pagamento",
+      value: formatBRL(numbers.pending.salesCents),
+      hint: `${numbers.pending.orders} ${numbers.pending.orders === 1 ? "pedido" : "pedidos"}${numbers.pending.commissionCents !== null ? ` · ≈ ${formatBRL(numbers.pending.commissionCents)} de comissão` : ""}`,
+      why: numbers.pending.orders === 0
+        ? "Nenhum pedido com o cupom dela esperando o cliente pagar."
+        : "Pedidos com o cupom dela que o cliente ainda não pagou. Quando o pagamento cai, entram em Vendas e viram comissão; se o pedido for cancelado, não contam.",
+    });
   }
   if (st && !ugcOnly) {
-    tiles.push({ label: "A liberar no dia 1", value: formatBRL(Math.max(0, st.balance.heldCents)), hint: releaseNote(st.release) });
+    tiles.push({ label: "A liberar no dia 1", value: formatBRL(Math.max(0, st.balance.heldCents)), hint: releaseNote(st.release), why: whyHeld(st.why) });
     const avail = st.balance.availableCents - paidBefore;
     tiles.push({
       label: openingPending ? "Disponível (previsto)" : "Disponível para saque",
       value: formatBRL(avail),
       tone: avail < 0 ? "red" : openingPending ? "amber" : undefined,
       hint: openingPending ? "saque bloqueado até aprovar a abertura" : `saldo ${formatBRL(st.balance.totalCents)}`,
+      why: whyAvailable({ ...st.why, pendingOpeningCents: paidBefore }),
     });
   } else if (numbers) tiles.push({ label: "Comissão estornada", value: formatBRL(numbers.reversedCents) });
   const needs = creatorFileNeeds({

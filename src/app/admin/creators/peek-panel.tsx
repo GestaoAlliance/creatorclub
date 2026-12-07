@@ -48,12 +48,14 @@ function GoalBlock({ goal }: { goal: NonNullable<CreatorPeek["goal"]> }) {
   );
 }
 
-function Stat({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
+function Stat({ label, value, sub, why }: { label: string; value: React.ReactNode; sub?: React.ReactNode; why?: string | undefined }) {
   return (
     <div className="liquid-tile flex min-w-0 flex-col gap-0.5 rounded-2xl px-3 py-2.5">
       <span className="text-[11px] font-medium uppercase tracking-wide text-stone-500">{label}</span>
       <span className="truncate text-base font-semibold tabular-nums">{value}</span>
       {sub && <span className="truncate text-[11px] text-stone-500">{sub}</span>}
+      {/* D-WHYVALUE: por que ela tem esse valor, sempre à vista. */}
+      {why && <span className="mt-1 border-t border-stone-900/10 pt-1.5 text-[11px] leading-snug text-stone-600 dark:border-white/15 dark:text-stone-300">{why}</span>}
     </div>
   );
 }
@@ -128,10 +130,10 @@ export function PeekPanel({ row, onClose, onPrev, onNext, daysAgo }: { row: Row;
           {s && (
             <section className="flex flex-col gap-2">
               <div className="grid grid-cols-2 gap-2">
-                <Stat label="Vendas no período" value={formatBRL(s.sales30Cents)} sub={<span className="inline-flex items-center gap-1"><TrendChip current={s.sales30Cents} previous={s.prev30Cents} /> vs. período anterior · comissão {formatBRL(s.commissionCents)}</span>} />
+                <Stat label="Vendas no período" value={formatBRL(s.sales30Cents)} sub={<span className="inline-flex items-center gap-1"><TrendChip current={s.sales30Cents} previous={s.prev30Cents} /> vs. período anterior · comissão {formatBRL(s.commissionCents)}</span>} why="Pedidos pagos com o cupom dela no período escolhido; a venda conta no dia em que o pagamento cai." />
                 <Stat label="Vendas no total" value={formatBRL(s.salesCents)} sub={`${s.orders} pedido${s.orders === 1 ? "" : "s"}`} />
-                <Stat label="Saldo para saque" value={m ? formatBRL(m.availableCents) : peek === undefined ? "…" : "—"} sub={m ? (m.withdrawalsUnlocked ? (m.requestedCents ? `${formatBRL(m.requestedCents)} já pedido` : "liberado") : "abertura ainda não aprovada") : undefined} />
-                <Stat label="A liberar no dia 1" value={m ? formatBRL(Math.max(0, m.heldCents)) : peek === undefined ? "…" : "—"} sub={m?.rateBps != null ? `comissão de ${pct(m.rateBps)}` : undefined} />
+                <Stat label="Saldo para saque" value={m ? formatBRL(m.availableCents) : peek === undefined ? "…" : "—"} sub={m ? (m.withdrawalsUnlocked ? (m.requestedCents ? `${formatBRL(m.requestedCents)} já pedido` : "liberado") : "abertura ainda não aprovada") : undefined} why={m?.why.available} />
+                <Stat label="A liberar no dia 1" value={m ? formatBRL(Math.max(0, m.heldCents)) : peek === undefined ? "…" : "—"} sub={m?.rateBps != null ? `comissão de ${pct(m.rateBps)}` : undefined} why={m?.why.held} />
               </div>
               <div className="liquid-tile flex items-center justify-between gap-3 rounded-2xl px-3 py-2.5">
                 <span className="flex flex-col">

@@ -1,8 +1,8 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { accumulatedSales, computeBalance, contractStatus, kitProgress, monthKey, parseKitTiers, releaseMinFor, type KitProgress } from "@/domain";
+import { accumulatedSales, computeBalance, contractStatus, kitProgress, monthKey, parseKitTiers, releaseMinFor, whyAvailable, whyHeld, type KitProgress } from "@/domain";
 import type { Actor } from "@/lib/auth/actor";
 import { can } from "@/lib/auth/permissions";
-import { ledgerEntriesWithMonth, openReservations, releaseAmountsByMonth, releasedThroughFor } from "@/lib/commission/release";
+import { ledgerEntriesWithMonth, openReservations, releaseAmountsByMonth, releasedThroughFor, releaseProgress } from "@/lib/commission/release";
 import { dayOf } from "./contract";
 import { creatorTimeline, type TimelineEvent } from "./timeline";
 
@@ -13,7 +13,7 @@ import { creatorTimeline, type TimelineEvent } from "./timeline";
 
 export type CreatorPeek = {
   id: string;
-  money: { availableCents: number; heldCents: number; rateBps: number | null; withdrawalsUnlocked: boolean; requestedCents: number } | null;
+  money: { availableCents: number; heldCents: number; rateBps: number | null; withdrawalsUnlocked: boolean; requestedCents: number; why: { available: string; held: string } } | null;
   contract: { start: string | null; end: string | null; status: "NONE" | "ACTIVE" | "EXPIRING" | "EXPIRED"; daysLeft: number | null };
   shipment: { status: string; day: Date } | null;
   /** Meta do mês (D-PERFBOARD, saiu do ranking do Desempenho): mínimo do contrato acumulado até hoje e a faixa do kit. */
@@ -53,14 +53,26 @@ export async function creatorPeek(prisma: PrismaClient, actor: Actor | null, cre
             where: { creatorId: c.id, confirmedAt: { not: null }, validFrom: { lte: now }, OR: [{ validTo: null }, { validTo: { gt: now } }] },
             select: { rateBps: true },
           }),
-        ]).then(([entries, open, released, policy]) => {
-          const b = computeBalance(entries, open, now, { releasedThrough: released.get(c.id) ?? null });
+          releaseProgress(prisma, c.id, now),
+        ]).then(([entries, open, released, policy, release]) => {
+          const releasedThrough = released.get(c.id) ?? null;
+          const b = computeBalance(entries, open, now, { releasedThrough });
+          // D-WHYVALUE: as mesmas frases da ficha.
+          const isOrder = (t: string) => t === "COMMISSION" || t === "REVERSAL";
+          const w = {
+            entries: entries.map((e) => ({ type: e.type, amountCents: e.amountCents, month: e.month!, held: !isOrder(e.type) && e.amountCents > 0 && e.availableAt > now })),
+            releasedThrough,
+            balance: b,
+            currentMonth: monthKey(now, c.brand.timezone),
+            release: { minCents: release.minCents, basis: release.basis, accumulatedCents: release.accumulatedCents },
+          };
           return {
             availableCents: b.availableCents,
             heldCents: b.heldCents,
             rateBps: policy?.rateBps ?? null,
             withdrawalsUnlocked: c.withdrawalsUnlockedAt !== null,
             requestedCents: open.reduce((s, o) => s + o.amountCents, 0),
+            why: { available: whyAvailable(w), held: whyHeld(w) },
           };
         })
       : Promise.resolve(null),

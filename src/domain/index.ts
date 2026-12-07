@@ -58,5 +58,6 @@ export * from "./portal-posts";
 export * from "./portal-notices";
 export * from "./photo";
 export * from "./nf-amount";
+export * from "./money-why";
 export * from "./payout-calendar";
 export * from "./ladder";
