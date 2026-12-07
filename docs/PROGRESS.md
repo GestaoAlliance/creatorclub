@@ -324,6 +324,14 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-427 — 2026-12-07 — Comissão nova + saldo já liberado libera no dia 1 (D-MINBALANCE)
+
+- `releaseReached`/`releaseStatus` e `planReleases` com `baseCents` (`src/domain/release.ts`); o fechamento soma o disponível para saque (saque pedido não conta) na marca que conta comissão.
+- Migração `20261219090000_release_with_balance`: `CommissionRelease.baseCents` e a trava `CommissionRelease_reached_min` aceitando comissão + saldo.
+- Aviso de liberação com texto próprio para quem liberou pelo saldo; portal (Início, Saque, Vendas, Loja), ficha, painel rápido, Desempenho e fila de ações com a mesma conta.
+- Levantamento em produção (07/12, `computeBalance` sobre os dados reais): 9 creators liberam ao entrar no ar (5 Botanika, 4 VermeFree; nenhuma na Revita). Deploy só depois do OK da Vanessa no texto do aviso.
+- Testes: `test/release.test.ts`, `test/money-why.test.ts` e 2 de integração em `release.test.ts`. typecheck, 448 unitários e 402 de integração passando; `migrate diff` vazio.
+
 ### CP-426 — 2026-12-07 — Por que ela tem cada valor, em cada cartão (D-WHYVALUE)
 
 - `src/domain/money-why.ts`: `whyHeld` e `whyAvailable` montam a frase a partir do extrato inteiro e da regra de liberação da marca.

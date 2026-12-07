@@ -10,13 +10,14 @@ import {
   parseKitTiers,
   previousMonthKey,
   releaseMinFor,
+  releaseStatus,
   sortPerformance,
   startOfLocalDay,
   type PerformanceSort,
 } from "@/domain";
 import type { Actor } from "@/lib/auth/actor";
 import { can } from "@/lib/auth/permissions";
-import { releaseAmountsByMonth, releasedThroughFor } from "@/lib/commission/release";
+import { availableBalances, releaseAmountsByMonth, releasedThroughFor } from "@/lib/commission/release";
 import { creatorReturns } from "@/lib/reports/creator-return";
 import { IDLE_SELECT, idleFor } from "./idle";
 import { ugcCyclesFor } from "./ugc";
@@ -60,7 +61,7 @@ export async function monthPerformance(
   const ids = creators.map((c) => c.id);
   // M3.3 (D-RETURN): lucro que cada uma deixa e clientes novas no mês escolhido.
   const range = { gte: startOfLocalDay(`${month}-01`, tz), lt: startOfLocalDay(`${nextMonthKey(month)}-01`, tz) };
-  const [attributions, released, idle, cycles, returns, commissionByMonth] = await Promise.all([
+  const [attributions, released, idle, cycles, returns, commissionByMonth, available] = await Promise.all([
     prisma.orderAttribution.findMany({
       where: { creatorId: { in: ids }, order: { paidAt: { not: null }, financialStatus: { in: PAID }, cancelledAt: null, test: false } },
       select: { creatorId: true, order: { select: { paidAt: true, subtotalCents: true } } },
@@ -71,6 +72,8 @@ export async function monthPerformance(
     creatorReturns(prisma, brandId, range, ids),
     // D-MIN100: na Botanika o mínimo conta a comissão acumulada, não as vendas.
     brand.releaseBasis === "COMMISSION" ? releaseAmountsByMonth(prisma, ids, tz, "COMMISSION") : Promise.resolve(null),
+    // D-MINBALANCE: saldo já liberado soma com a comissão nova.
+    brand.releaseBasis === "COMMISSION" ? availableBalances(prisma, ids, tz, now) : Promise.resolve(new Map<string, number>()),
   ]);
 
   // Vendas e pedidos por creator e mês.
@@ -101,7 +104,7 @@ export async function monthPerformance(
       prevSalesCents: p.cents,
       changeBps: changeBps(s.cents, p.cents),
       // Mínimo do contrato: o que já acumulou desde a última liberação, até hoje (D-CONTRACT).
-      release: minCents === null ? null : { accumulatedCents: accumulatedSales(centsByMonth, released.get(c.id) ?? null, current), minCents },
+      release: minCents === null ? null : { accumulatedCents: accumulatedSales(centsByMonth, released.get(c.id) ?? null, current), baseCents: Math.max(0, available.get(c.id) ?? 0), minCents },
       kit: tiers.length ? kitProgress(tiers, s.cents) : null,
       idle: st?.idle ? { days: st.days, neverSold: !st.lastSaleDay } : null,
       cycle: cycles.get(c.id) ?? null,
@@ -123,7 +126,7 @@ export async function monthPerformance(
       orders: rows.reduce((acc, r) => acc + r.orders, 0),
       active: partners.length,
       sellers: partners.filter((r) => r.orders > 0).length,
-      reachedMin: partners.filter((r) => r.release && r.release.accumulatedCents >= r.release.minCents).length,
+      reachedMin: partners.filter((r) => r.release && releaseStatus(r.release).reached).length,
       idle: partners.filter((r) => r.idle).length,
       profitCents: partners.reduce((acc, r) => acc + (r.ret?.profitCents ?? 0), 0),
       newCustomers: partners.reduce((acc, r) => acc + (r.ret?.customers.new ?? 0), 0),

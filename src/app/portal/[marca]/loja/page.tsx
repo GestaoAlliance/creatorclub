@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { shopStats } from "@/domain";
+import { releaseStatus, shopStats } from "@/domain";
 import { releaseProgress } from "@/lib/commission/release";
 import { productImages } from "@/lib/reports/product-images";
 import { ShipmentList } from "@/components/portal/shipments-view";
@@ -24,8 +24,10 @@ export default async function PortalShop({ params }: { params: Promise<{ marca: 
   const [imageOf, release] = await Promise.all([productImages(db(), ctx.brand.id), releaseProgress(db(), ctx.creatorId, new Date())]);
   const products = shop.allowed ? shop.products.map((p) => ({ ...p, photo: imageOf(p.title) ?? p.photo })) : [];
   const { savedCents, favorites } = shopStats(purchases, products);
-  const goal = release.minCents !== null && release.accumulatedCents < release.minCents
-    ? { missingCents: release.minCents - release.accumulatedCents, what: release.basis === "COMMISSION" ? "de comissão" : "em vendas", nextDay: release.nextClosingAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }) }
+  // D-MINBALANCE: falta o que a comissão nova precisa para, com o saldo já liberado, chegar ao mínimo.
+  const st = release.minCents !== null ? releaseStatus({ accumulatedCents: release.accumulatedCents, minCents: release.minCents, baseCents: release.baseCents }) : null;
+  const goal = st && !st.reached && st.missingCents > 0
+    ? { missingCents: st.missingCents, what: release.basis === "COMMISSION" ? "de comissão" : "em vendas", nextDay: release.nextClosingAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }) }
     : null;
   const images = Object.fromEntries([...new Set(purchases.flatMap((s) => s.items.map((it) => it.title)))].map((t) => [t, imageOf(t)]));
   return (

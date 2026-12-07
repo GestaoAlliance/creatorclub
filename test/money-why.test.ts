@@ -46,6 +46,30 @@ describe("D-WHYVALUE: frase de cada valor", () => {
     );
   });
 
+  it("D-MINBALANCE: comissão nova somada ao saldo já liberado passa do mínimo", () => {
+    const t = whyHeld({
+      ...base,
+      entries: [c("2026-12", 3297)],
+      releasedThrough: "2026-11",
+      balance: { availableCents: 52375, heldCents: 3297, reservedCents: 0 },
+      release: { minCents: 10000, basis: "COMMISSION", accumulatedCents: 3297, baseCents: 52375 },
+    });
+    expect(t).toBe("Comissão de dezembro R$ 32,97. Somada ao saldo já liberado (R$ 523,75), passa do mínimo de R$ 100,00: libera em 01/01.");
+  });
+
+  it("D-MINBALANCE: com saldo que ainda não basta, falta menos", () => {
+    const t = whyHeld({
+      ...base,
+      entries: [c("2026-12", 3297)],
+      releasedThrough: "2026-11",
+      balance: { availableCents: 2000, heldCents: 3297, reservedCents: 0 },
+      release: { minCents: 10000, basis: "COMMISSION", accumulatedCents: 3297, baseCents: 2000 },
+    });
+    expect(t).toBe(
+      "Comissão de dezembro R$ 32,97. Faltam R$ 47,03 de comissão para, somada ao saldo já liberado (R$ 20,00), chegar ao mínimo de R$ 100,00. Se não chegar até o fim de dezembro, continua guardada e soma com o mês seguinte.",
+    );
+  });
+
   it("saldo negativo avisa que desconta das próximas comissões; abertura pendente entra na conta", () => {
     const t = whyAvailable({ ...base, entries: base.entries.filter((e) => e.type !== "OPENING_BALANCE"), balance: { ...base.balance, availableCents: 170182 }, pendingOpeningCents: 200000 });
     expect(t).toBe(

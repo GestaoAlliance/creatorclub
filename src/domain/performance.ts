@@ -1,4 +1,5 @@
 import type { KitTier } from "./kit";
+import { releaseStatus } from "./release";
 
 /**
  * Painel do mês da Gestão (U4, D-PERFORMANCE). Regras puras: faixa do kit e quanto falta para a próxima, variação
@@ -24,11 +25,12 @@ export function changeBps(current: number, previous: number): number | null {
 
 export type PerformanceSort = "vendas" | "minimo" | "nome";
 
-type Sortable = { name: string; salesCents: number; release: { accumulatedCents: number; minCents: number } | null };
+type Sortable = { name: string; salesCents: number; release: { accumulatedCents: number; minCents: number; baseCents?: number } | null };
 
 /** Ranking: mais vendas; mais perto do mínimo (quem ainda não chegou, do mais perto ao mais longe); ou nome. */
 export function sortPerformance<T extends Sortable>(rows: readonly T[], sort: PerformanceSort): T[] {
-  const missing = (r: T) => (r.release && r.release.minCents > 0 ? Math.max(0, r.release.minCents - r.release.accumulatedCents) : Infinity);
+  // D-MINBALANCE: falta contando o saldo já liberado (mesma conta do fechamento).
+  const missing = (r: T) => (r.release && r.release.minCents > 0 ? (releaseStatus(r.release).reached ? 0 : releaseStatus(r.release).missingCents || Infinity) : Infinity);
   return [...rows].sort((a, b) => {
     if (sort === "nome") return a.name.localeCompare(b.name, "pt-BR");
     if (sort === "minimo") {

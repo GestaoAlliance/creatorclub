@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accumulatedSales, computeBalance, monthClosesAt, nextMonthKey, planReleases, previousMonthKey, releaseMinFor } from "../src/domain";
+import { accumulatedSales, computeBalance, monthClosesAt, nextMonthKey, planReleases, previousMonthKey, releaseMinFor, releaseStatus } from "../src/domain";
 import { T } from "./helpers";
 
 const sales = (o: Record<string, number>) => new Map(Object.entries(o));
@@ -18,7 +18,7 @@ describe("meses", () => {
 describe("fechamento mensal (D-CONTRACT)", () => {
   it("libera o mês que atinge R$ 500", () => {
     expect(planReleases({ salesByMonth: sales({ "2026-09": 60_000 }), releasedThrough: null, lastClosedMonth: "2026-09", minCents: 50_000 })).toEqual([
-      { month: "2026-09", salesCents: 60_000 },
+      { month: "2026-09", salesCents: 60_000, baseCents: 0 },
     ]);
   });
 
@@ -29,7 +29,7 @@ describe("fechamento mensal (D-CONTRACT)", () => {
       lastClosedMonth: "2026-09",
       minCents: 50_000,
     });
-    expect(plan).toEqual([{ month: "2026-08", salesCents: 55_000 }]);
+    expect(plan).toEqual([{ month: "2026-08", salesCents: 55_000, baseCents: 0 }]);
   });
 
   it("mês sem venda no meio continua acumulando; só meses já fechados", () => {
@@ -39,7 +39,7 @@ describe("fechamento mensal (D-CONTRACT)", () => {
       lastClosedMonth: "2026-09",
       minCents: 50_000,
     });
-    expect(plan).toEqual([{ month: "2026-09", salesCents: 60_000 }]);
+    expect(plan).toEqual([{ month: "2026-09", salesCents: 60_000, baseCents: 0 }]);
   });
 
   it("começa depois da última liberação e não repete", () => {
@@ -123,5 +123,36 @@ describe("saldo com liberação mensal", () => {
       { releasedThrough: null },
     );
     expect(b).toMatchObject({ heldCents: 9_000, availableCents: 500 });
+  });
+});
+
+describe("D-MINBALANCE: comissão nova + saldo já liberado", () => {
+  it("libera quando a comissão nova somada ao saldo disponível chega ao mínimo (Juliana VF, novembro)", () => {
+    const plan = planReleases({ salesByMonth: sales({ "2026-11": 9_046 }), releasedThrough: "2026-10", lastClosedMonth: "2026-11", minCents: 10_000, baseCents: 43_329 });
+    expect(plan).toEqual([{ month: "2026-11", salesCents: 9_046, baseCents: 43_329 }]);
+  });
+
+  it("sem saldo continua a regra antiga; saldo negativo conta zero", () => {
+    expect(planReleases({ salesByMonth: sales({ "2026-11": 9_046 }), releasedThrough: "2026-10", lastClosedMonth: "2026-11", minCents: 10_000, baseCents: 0 })).toEqual([]);
+    expect(planReleases({ salesByMonth: sales({ "2026-11": 9_046 }), releasedThrough: "2026-10", lastClosedMonth: "2026-11", minCents: 10_000, baseCents: -50_000 })).toEqual([]);
+  });
+
+  it("chegou sozinha grava saldo 0; a liberação soma ao saldo dos meses seguintes", () => {
+    const plan = planReleases({ salesByMonth: sales({ "2026-09": 12_000, "2026-10": 500 }), releasedThrough: null, lastClosedMonth: "2026-10", minCents: 10_000, baseCents: 0 });
+    expect(plan).toEqual([
+      { month: "2026-09", salesCents: 12_000, baseCents: 0 },
+      { month: "2026-10", salesCents: 500, baseCents: 12_000 },
+    ]);
+  });
+
+  it("sem comissão nova não libera, mesmo com saldo", () => {
+    expect(planReleases({ salesByMonth: sales({ "2026-11": -300 }), releasedThrough: "2026-10", lastClosedMonth: "2026-11", minCents: 10_000, baseCents: 50_000 })).toEqual([]);
+  });
+
+  it("situação para as telas", () => {
+    expect(releaseStatus({ accumulatedCents: 9_046, minCents: 10_000, baseCents: 43_329 })).toEqual({ reached: true, missingCents: 0, usesBalance: true, pct: 100 });
+    expect(releaseStatus({ accumulatedCents: 2_000, minCents: 10_000, baseCents: 5_000 })).toEqual({ reached: false, missingCents: 3_000, usesBalance: true, pct: 70 });
+    expect(releaseStatus({ accumulatedCents: 0, minCents: 10_000, baseCents: 20_000 })).toMatchObject({ reached: false, missingCents: 0 });
+    expect(releaseStatus({ accumulatedCents: 4_000, minCents: 10_000 })).toEqual({ reached: false, missingCents: 6_000, usesBalance: false, pct: 40 });
   });
 });

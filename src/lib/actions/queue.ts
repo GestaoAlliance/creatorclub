@@ -13,6 +13,7 @@ import {
   monthKey,
   nextBirthday,
   releaseMinFor,
+  releaseStatus,
   SHIP_STUCK_DAYS,
   startOfLocalDay,
   UNSIGNED_DAYS,
@@ -25,7 +26,7 @@ import {
 } from "@/domain";
 import type { Actor } from "@/lib/auth/actor";
 import { can } from "@/lib/auth/permissions";
-import { releaseAmountsByMonth, releasedThroughFor } from "@/lib/commission/release";
+import { availableBalances, releaseAmountsByMonth, releasedThroughFor } from "@/lib/commission/release";
 import { dayOf } from "@/lib/creators/contract";
 import { IDLE_SELECT, idleFor } from "@/lib/creators/idle";
 import { notify } from "@/lib/notifications/notify";
@@ -137,12 +138,18 @@ export async function actionQueue(prisma: PrismaClient, brandId: string, now = n
   // Perto do mínimo do mês (parceiras ativas com comissão).
   const partners = creators.filter((c) => c.status === "ACTIVE" && !isUgcOnly(c.categories));
   const ids = partners.map((c) => c.id);
-  const [sales, released] = await Promise.all([releaseAmountsByMonth(prisma, ids, tz, brand.releaseBasis), releasedThroughFor(prisma, ids)]);
+  const [sales, released, available] = await Promise.all([
+    releaseAmountsByMonth(prisma, ids, tz, brand.releaseBasis),
+    releasedThroughFor(prisma, ids),
+    brand.releaseBasis === "COMMISSION" ? availableBalances(prisma, ids, tz, now) : Promise.resolve(new Map<string, number>()),
+  ]);
   for (const c of partners) {
     const min = releaseMinFor(c.categories, brand, c.contractTemplate);
     if (!min) continue;
     const acc = accumulatedSales(sales.get(c.id)!, released.get(c.id) ?? null, month);
-    if (acc >= min * NEAR_MIN_SHARE && acc < min) push(c.id, `NEAR_MIN:${c.id}:${month}`, { kind: "NEAR_MIN", missingCents: min - acc, commission: brand.releaseBasis === "COMMISSION" });
+    // D-MINBALANCE: o saldo já liberado soma com a comissão nova.
+    const st = releaseStatus({ accumulatedCents: acc, minCents: min, baseCents: available.get(c.id) ?? 0 });
+    if (!st.reached && st.missingCents > 0 && st.missingCents <= min * (1 - NEAR_MIN_SHARE)) push(c.id, `NEAR_MIN:${c.id}:${month}`, { kind: "NEAR_MIN", missingCents: st.missingCents, commission: brand.releaseBasis === "COMMISSION" });
   }
 
   // Aniversário (creators não desligadas com data de nascimento).
