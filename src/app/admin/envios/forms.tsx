@@ -12,12 +12,13 @@ import { ui } from "@/components/ui/styles";
 const field = ui.inputSm;
 
 export function NewShipmentForm(props: {
-  creators: { id: string; name: string; detail: string; hasAddress: boolean }[];
+  creators: { id: string; name: string; detail: string; hasAddress: boolean; welcomePending: boolean }[];
   products: { id: string; title: string }[];
 }) {
   const [state, action, pending] = useActionState(createShipmentAction, undefined);
   const [creatorId, setCreatorId] = useState("");
-  const noAddress = props.creators.find((c) => c.id === creatorId)?.hasAddress === false;
+  const picked = props.creators.find((c) => c.id === creatorId);
+  const noAddress = picked?.hasAddress === false;
   return (
     <form action={action} className={ui.card}>
       <h2 className={ui.h2}>Novo envio</h2>
@@ -36,6 +37,17 @@ export function NewShipmentForm(props: {
           <legend className="text-xs font-medium text-stone-500">Endereço de entrega</legend>
           <p className={ui.hint}>Ela ainda não tem endereço no portal. O endereço digitado vai neste envio e fica salvo na conta dela.</p>
           <AddressFields key={creatorId} inputClass={ui.input} />
+        </fieldset>
+      )}
+      {/* D-TEAMWELCOME: quem ainda tem o kit de boas-vindas para escolher: a equipe responde se é ele (obrigatório). */}
+      {picked?.welcomePending && (
+        <fieldset key={creatorId} className={`${ui.inset} flex flex-col gap-2`}>
+          <legend className="text-xs font-medium text-stone-500">Kit de boas-vindas</legend>
+          <p className="text-sm">Ela ainda tem o kit de boas-vindas para escolher no portal. Este envio é o kit de boas-vindas dela?</p>
+          <div className="flex flex-wrap gap-4 text-sm">
+            <label className="flex items-center gap-1.5"><input type="radio" name="welcome" value="sim" required className="size-3.5" />Sim, é o kit de boas-vindas (sai do portal dela)</label>
+            <label className="flex items-center gap-1.5"><input type="radio" name="welcome" value="nao" required className="size-3.5" />Não, é outro envio (o kit continua para ela escolher)</label>
+          </div>
         </fieldset>
       )}
       <fieldset className="flex flex-col gap-1">

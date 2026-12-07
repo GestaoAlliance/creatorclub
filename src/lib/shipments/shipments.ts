@@ -92,7 +92,7 @@ export async function staffUpdateAddress(prisma: PrismaClient, actor: Actor | nu
 export async function createShipment(
   prisma: PrismaClient,
   actor: Actor | null,
-  input: { creatorId: string; items: { productId: string; quantity: number }[]; note?: string; address?: AddressInput | undefined },
+  input: { creatorId: string; items: { productId: string; quantity: number }[]; note?: string; address?: AddressInput | undefined; welcome?: boolean },
 ): Promise<string> {
   const creator = await prisma.creator.findUnique({ where: { id: input.creatorId }, include: { account: true } });
   if (!creator) throw new ShipmentError("Creator não encontrada.");
@@ -135,7 +135,15 @@ export async function createShipment(
         items: { create: items.map((i) => ({ productId: i.productId, title: title.get(i.productId)!, quantity: i.quantity })) },
       },
     });
-    await audit(tx, creator.brandId, actor.userId, "shipment.create", shipment.id, { creatorId: creator.id, items: items.length });
+    // D-TEAMWELCOME: a equipe disse que este envio é o kit de boas-vindas: o kit fecha nele e sai do portal dela.
+    if (input.welcome) {
+      const { count } = await tx.kitGrant.updateMany({
+        where: { creatorId: creator.id, kind: "WELCOME", status: "PENDING" },
+        data: { status: "CHOSEN", shipmentId: shipment.id, chosenAt: shipment.createdAt },
+      });
+      if (count === 0) throw new ShipmentError("Ela não tem kit de boas-vindas esperando a escolha. Atualize a página.");
+    }
+    await audit(tx, creator.brandId, actor.userId, "shipment.create", shipment.id, { creatorId: creator.id, items: items.length, welcome: input.welcome === true });
     return shipment.id;
   });
 }
@@ -340,13 +348,14 @@ export async function shipmentFormData(prisma: PrismaClient, actor: Actor | null
         id: true,
         brandId: true,
         couponAssignments: PICKER_SELECT.couponAssignments,
+        kitGrants: { where: { kind: "WELCOME", status: "PENDING" }, select: { id: true } },
         account: { select: { name: true, email: true, instagram: true, addrZip: true, addrStreet: true, addrNumber: true, addrComplement: true, addrDistrict: true, addrCity: true, addrState: true } },
       },
     }),
     prisma.product.findMany({ where: { ...where, active: true }, orderBy: { title: "asc" }, select: { id: true, brandId: true, title: true } }),
   ]);
   return {
-    creators: creators.map((c) => ({ id: c.id, brandId: c.brandId, name: c.account.name, detail: pickerDetail(c), hasAddress: addressOf(c.account) !== null })),
+    creators: creators.map((c) => ({ id: c.id, brandId: c.brandId, name: c.account.name, detail: pickerDetail(c), hasAddress: addressOf(c.account) !== null, welcomePending: c.kitGrants.length > 0 })),
     products,
   };
 }
