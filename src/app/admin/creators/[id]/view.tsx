@@ -32,6 +32,8 @@ import { PeriodPicker } from "@/components/staff/period-picker";
 import { SalesTable } from "@/app/admin/vendas/sales-table";
 import { periodPhrase, pickPeriod, whyAvailable, whyHeld } from "@/domain";
 import type { creatorPeriodSales } from "@/lib/sales/creator-period";
+import { ShipmentHistoryCard } from "./shipment-history";
+import type { ShipmentHistory } from "@/lib/creators/shipment-history";
 import { CompareCard, FileHero, MonthlyCard, NeedsList, ProductsCard, ShipmentCard, type HeroTile } from "./file-parts";
 import type { CreatorInsights } from "@/lib/creators/insights";
 import { releaseNote } from "@/components/ui/release-progress";
@@ -145,7 +147,7 @@ function AccessCard({ p, joinLinks = [] }: { p: Profile; joinLinks?: { name: str
 }
 
 /** Ficha da creator (E4.4) no visual do sistema (D-DESIGNALL). Só exibe; os dados vêm da página. */
-export function CreatorProfileView({ p, st, terms, contract, requestId, numbers, timeline, linkBase, mes, ret = null, period = null, initialTab, tagSuggestions = [], posts = [], postCampaigns = [], today = "", ig = null, origin = null, insights = null, termination = null, returning = null, lock = null, withdrawBlock = null, joinLinks = [] }: { returning?: { blocker: string | null; pendingSince: Date | null } | null; lock?: { lockedSince: Date | null; blocker: string | null } | null; joinLinks?: { name: string; url: string }[]; withdrawBlock?: WithdrawBlock | null; termination?: TerminationInfo | null; insights?: CreatorInsights | null; origin?: { origin: Origin; hunters: { id: string; name: string }[] } | null; ig?: Parameters<typeof InstagramCard>[0]["ig"] | null; posts?: PostWithSales[]; postCampaigns?: { id: string; name: string }[]; today?: string; tagSuggestions?: string[]; mes?: string | undefined; ret?: CreatorReturn | null; period?: FilePeriod | null; initialTab?: string | undefined; p: Profile; st: Statement | null; terms: Terms; contract: ContractSig; requestId: string; numbers: Numbers | null; timeline: TimelineEvent[]; linkBase: string }) {
+export function CreatorProfileView({ p, st, terms, contract, requestId, numbers, timeline, linkBase, mes, ret = null, period = null, initialTab, tagSuggestions = [], posts = [], postCampaigns = [], today = "", ig = null, origin = null, insights = null, termination = null, returning = null, lock = null, shipHistory = null, withdrawBlock = null, joinLinks = [] }: { returning?: { blocker: string | null; pendingSince: Date | null } | null; lock?: { lockedSince: Date | null; blocker: string | null } | null; shipHistory?: ShipmentHistory | null; joinLinks?: { name: string; url: string }[]; withdrawBlock?: WithdrawBlock | null; termination?: TerminationInfo | null; insights?: CreatorInsights | null; origin?: { origin: Origin; hunters: { id: string; name: string }[] } | null; ig?: Parameters<typeof InstagramCard>[0]["ig"] | null; posts?: PostWithSales[]; postCampaigns?: { id: string; name: string }[]; today?: string; tagSuggestions?: string[]; mes?: string | undefined; ret?: CreatorReturn | null; period?: FilePeriod | null; initialTab?: string | undefined; p: Profile; st: Statement | null; terms: Terms; contract: ContractSig; requestId: string; numbers: Numbers | null; timeline: TimelineEvent[]; linkBase: string }) {
   // Só UGC (D-UGCPORTAL): sem comissão nem saque, então saldo, taxa, extrato, ajustes, termo e conferência somem.
   const ugcOnly = isUgcOnly(p.categories);
   const mainCoupon = p.coupons.find((x) => !x.until && x.kind === "CREATOR") ?? p.coupons.find((x) => !x.until) ?? null;
@@ -651,6 +653,7 @@ export function CreatorProfileView({ p, st, terms, contract, requestId, numbers,
               </div>
             ),
           },
+          ...(shipHistory ? [{ id: "envios", label: "Envios", badge: shipHistory.shipments.length, content: <ShipmentHistoryCard h={shipHistory} /> }] : []),
           { id: "historico", label: "Linha do tempo", badge: timeline.length, content: <Timeline events={timeline} creatorId={p.id} canEdit={p.canEdit} /> },
         ]}
       />

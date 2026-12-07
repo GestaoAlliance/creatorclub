@@ -324,6 +324,22 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-430 — 2026-12-07 — Histórico de envios na ficha, de todas as marcas dela (D-SHIPHISTORY)
+
+- Pedido do responsável: a equipe acha fácil, na ficha, tudo o que já foi enviado para a creator e quando.
+- `src/lib/creators/shipment-history.ts` (`creatorShipmentHistory`): envios das marcas dela (a conta é uma só), só das
+  marcas em que quem olha trabalha (D-WHOBRAND: marca sem acesso não aparece, nem como aviso). Só envios do Creator Club.
+- Ficha: aba nova "Envios" com os meses em botões (como o Extrato) e "Todos"; cada envio com data, marca (quando é de
+  outra), tipo (boas-vindas, mês, meta, compra com o saldo), produtos, etapas (pedido, aprovado, enviado,
+  entregue/ela confirmou ou cancelado), rastreio com link, nº do Olist, motivo da recusa e avaliação. O cartão
+  "Último envio" do Resumo leva para a aba (`?aba=envios`).
+- Portal: sem mudança; a aba Pedidos já mostra os envios dela daquela marca.
+- Testes: `test/integration/shipment-history.test.ts`. typecheck, 452 unitários e 408 de integração passando.
+- D-SIGNLOCK em produção (depois do merge do CP-429): varredura dos contratos antigos da Botanika rodada (9 contratos
+  passaram a valer com a assinatura da creator, nenhum da lista); conferidas de novo e bloqueadas 29 ativas sem a
+  própria assinatura (a conta anterior de 28 estava errada; a lista tinha 22 com contrato enviado + 7 sem contrato).
+  Auditoria `creator.contract_lock` por creator. E-mail para a Fátima com o que foi feito, as listas e o dia a dia.
+
 ### CP-429 — 2026-12-07 — Portal bloqueado até a creator assinar o contrato (D-SIGNLOCK)
 
 - Pedido do responsável (lista da Fátima): creator ativa sem a própria assinatura em nenhum contrato fica com o portal
