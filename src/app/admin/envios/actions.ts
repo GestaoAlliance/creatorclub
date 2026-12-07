@@ -71,7 +71,14 @@ export async function approveAction(_prev: ActionState, form: FormData): Promise
 
 /** D-KITAPPROVAL: a Gestão recusa com motivo (o kit volta para ela escolher de novo). */
 export async function rejectAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  return run(async () => rejectShipment(db(), await currentActor(), String(form.get("shipmentId")), String(form.get("reason") ?? "")), "Pedido recusado.");
+  // D-RECEIVEDELSEWHERE: "ela já recebeu fora do Creator Club" fecha o kit de boas-vindas (data = meia-noite em São Paulo).
+  const elsewhere = form.get("elsewhere") === "on";
+  const day = String(form.get("receivedAt") ?? "");
+  const at = /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T03:00:00Z`) : null;
+  return run(
+    async () => rejectShipment(db(), await currentActor(), String(form.get("shipmentId")), String(form.get("reason") ?? ""), new Date(), elsewhere ? { from: String(form.get("receivedFrom") ?? ""), at } : null),
+    elsewhere ? "Pedido recusado: o kit de boas-vindas fechou (ela já recebeu)." : "Pedido recusado.",
+  );
 }
 
 /** D-FIRSTKITNOTICE: o super admin dispara o aviso do 1º produto da marca escolhida no topo. */

@@ -324,6 +324,24 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-431 — 2026-12-07 — "Ela já recebeu fora do Creator Club" ao recusar o kit de boas-vindas (D-RECEIVEDELSEWHERE)
+
+- Pedido do responsável: a Revita não tem planilha de envios; creators que já receberam os produtos por fora (ex.: TikTok
+  Shop) pediam o kit de boas-vindas, a equipe recusava e o kit voltava para ela pedir de novo.
+- Envios (Gestão, ao recusar um pedido com kit de boas-vindas): caixa "Ela já recebeu os produtos fora do Creator Club",
+  com onde (padrão "TikTok Shop") e quando (opcional, não pode ser no futuro). Marcada: o pedido fica cancelado e o kit
+  de boas-vindas fecha (`KitGrant.status = RECEIVED`, com onde/quando/quem marcou); não volta para ela pedir e não é
+  recriado (o kit de boas-vindas só nasce quando ela não tem nenhum). Sem marcar, a recusa segue igual: o kit volta.
+  Só vale para pedido com kit de boas-vindas. Auditoria `shipment.rejected` com `receivedElsewhere`.
+- Portal: o pedido aparece cancelado com o motivo, sem o "escolha de novo". Nenhuma mensagem nova é enviada.
+- Ficha, aba Envios: entrada "Recebido fora do Creator Club" (onde e quando), contada à parte no resumo.
+- Banco: migração `20261222090000_received_elsewhere` (valor RECEIVED, colunas `received*` no `KitGrant`,
+  `Shipment.receivedElsewhere`) com as travas `KitGrant_received` e `Shipment_received_elsewhere`.
+- Testes: `test/integration/received-elsewhere.test.ts`. typecheck, 452 unitários e 411 de integração passando;
+  `migrate diff` vazio.
+- Depois do merge: mostrar ao responsável a lista das 6 da Revita cujas recusas diziam que já tinham o produto, para
+  confirmar quem fecha (nada muda para elas antes disso).
+
 ### CP-430 — 2026-12-07 — Histórico de envios na ficha, de todas as marcas dela (D-SHIPHISTORY)
 
 - Pedido do responsável: a equipe acha fácil, na ficha, tudo o que já foi enviado para a creator e quando.

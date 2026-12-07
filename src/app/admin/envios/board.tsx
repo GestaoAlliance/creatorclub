@@ -34,6 +34,8 @@ export type ShipRow = {
   olistError: string | null;
   freightCents: number | null;
   kitLabel: string | null;
+  /** D-RECEIVEDELSEWHERE: pedido do kit de boas-vindas. */
+  welcome: boolean;
   items: { title: string; quantity: number; image: string | null }[];
   creator: { id: string; name: string; allergies: string | null };
   address: ShipmentAddress | null;
@@ -278,7 +280,7 @@ function Panel({ s, now }: { s: ShipRow; now: number }) {
       {s.trackingUrl && <a href={s.trackingUrl} target="_blank" rel="noopener noreferrer" className={`${ui.ghostSm} self-start`}><Truck className="size-3.5" />Rastrear<ExternalLink className="size-3" /></a>}
       {s.freightCents !== null && <p className="text-xs text-stone-500">Frete pago: {formatBRL(s.freightCents)}</p>}
 
-      {s.status === "AWAITING_APPROVAL" && (s.canApprove ? <div data-tour="en-aprovar" className="border-t border-stone-200/70 pt-4 dark:border-white/10"><ApprovalForms shipmentId={s.id} /></div> : <p className={ui.hint}>Pedido da creator esperando a aprovação da Gestão.</p>)}
+      {s.status === "AWAITING_APPROVAL" && (s.canApprove ? <div data-tour="en-aprovar" className="border-t border-stone-200/70 pt-4 dark:border-white/10"><ApprovalForms shipmentId={s.id} welcome={s.welcome} /></div> : <p className={ui.hint}>Pedido da creator esperando a aprovação da Gestão.</p>)}
       {s.canManage && (s.status === "PREPARING" || s.status === "SHIPPED") && (
         <div className="flex flex-col gap-3 border-t border-stone-200/70 pt-4 dark:border-white/10">
           {s.status === "PREPARING" && <div data-tour="en-enviado"><ShippedForm shipmentId={s.id} /></div>}

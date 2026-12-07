@@ -291,6 +291,7 @@ const SHIPMENT_SELECT = {
   cancelledAt: true,
   approvedAt: true,
   rejectReason: true,
+  receivedElsewhere: true,
   // D-OLISTORDER: pedido no Olist (número) ou o motivo de não ter ido.
   olistOrderNumber: true,
   olistError: true,

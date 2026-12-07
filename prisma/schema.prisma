@@ -984,6 +984,8 @@ model Shipment {
   approvedById     String?
   /// D-KITAPPROVAL: motivo quando a Gestão recusa o pedido (o kit volta para ela escolher de novo).
   rejectReason     String?
+  /// D-RECEIVEDELSEWHERE: recusado porque ela já recebeu fora do Creator Club (o kit de boas-vindas fecha).
+  receivedElsewhere Boolean       @default(false)
   /// D-SHIPALERT: quando entrou no resumo de hora em hora do WhatsApp de quem é Envio (null = ainda não avisado).
   staffNotifiedAt  DateTime?
   /// D-OLISTORDER: pedido criado no Olist ERP ao aprovar o pedido da creator (id, número, quando, último erro).
@@ -1239,6 +1241,7 @@ enum KitStatus {
   PENDING // aguardando a creator escolher os produtos
   CHOSEN // envio criado
   EXPIRED // D-DISTRATO: parceria encerrada antes de escolher (não vira dinheiro nem outra vantagem)
+  RECEIVED // D-RECEIVEDELSEWHERE: ela já recebeu os produtos fora do Creator Club (ex.: TikTok Shop); fecha o kit
 }
 
 /// D-KIT: kit mensal do contrato. No fechamento do mês, a faixa de vendas do mês (contrato da creator) dá N
@@ -1264,6 +1267,12 @@ model KitGrant {
   chosenAt         DateTime?
   /// D-DISTRATO: quando expirou pelo encerramento da parceria.
   expiredAt        DateTime?
+  /// D-RECEIVEDELSEWHERE: já recebeu fora do Creator Club. Onde (ex.: "TikTok Shop"), quando recebeu (se souberem),
+  /// quem da equipe marcou e quando.
+  receivedFrom     String?
+  receivedAt       DateTime?
+  receivedMarkedAt DateTime?
+  receivedById     String?
   createdAt        DateTime  @default(now())
 
   brand    Brand     @relation(fields: [brandId], references: [id], onDelete: Restrict)

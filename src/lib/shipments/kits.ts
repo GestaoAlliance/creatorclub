@@ -226,19 +226,47 @@ export async function approveShipment(prisma: PrismaClient, actor: Actor | null,
   });
 }
 
-/** D-KITAPPROVAL: recusado fica cancelado com o motivo, e o kit volta para a creator escolher de novo. */
-export async function rejectShipment(prisma: PrismaClient, actor: Actor | null, shipmentId: string, reason: string, now = new Date()) {
+/**
+ * D-KITAPPROVAL: recusado fica cancelado com o motivo, e o kit volta para a creator escolher de novo.
+ * D-RECEIVEDELSEWHERE: com `elsewhere` (ela já recebeu os produtos fora do Creator Club, ex.: TikTok Shop), o kit de
+ * boas-vindas fecha de vez (não volta para ela pedir) e entra no histórico de envios; outros kits do mesmo pedido voltam.
+ */
+export async function rejectShipment(
+  prisma: PrismaClient,
+  actor: Actor | null,
+  shipmentId: string,
+  reason: string,
+  now = new Date(),
+  elsewhere: { from: string; at: Date | null } | null = null,
+) {
   const s = await awaiting(prisma, actor, shipmentId);
   const why = reason.trim().replace(/\s+/g, " ").slice(0, 300);
   if (!why) throw new ShipmentError("Escreva o motivo: ela vê no portal.");
+  const from = elsewhere ? elsewhere.from.trim().replace(/\s+/g, " ").slice(0, 80) : "";
+  if (elsewhere && !from) throw new ShipmentError("Diga onde ela recebeu (ex.: TikTok Shop).");
+  if (elsewhere?.at && elsewhere.at.getTime() > now.getTime()) throw new ShipmentError("A data em que ela recebeu não pode ser no futuro.");
   await prisma.$transaction(async (tx) => {
+    const kits = await tx.kitGrant.findMany({ where: { shipmentId }, select: { id: true, kind: true } });
+    const welcome = kits.filter((k) => k.kind === "WELCOME").map((k) => k.id);
+    if (elsewhere && !welcome.length) throw new ShipmentError("Só o pedido do kit de boas-vindas pode ser fechado como já recebido.");
     const { count } = await tx.shipment.updateMany({
       where: { id: shipmentId, status: "AWAITING_APPROVAL" },
-      data: { status: "CANCELLED", cancelledAt: now, cancelledById: actor!.userId, rejectReason: why },
+      data: { status: "CANCELLED", cancelledAt: now, cancelledById: actor!.userId, rejectReason: why, receivedElsewhere: elsewhere !== null },
     });
     if (count === 0) throw new ShipmentError("Este pedido já foi decidido. Atualize a página.");
+    if (elsewhere) {
+      await tx.kitGrant.updateMany({
+        where: { id: { in: welcome } },
+        data: { status: "RECEIVED", shipmentId: null, chosenAt: null, receivedFrom: from, receivedAt: elsewhere.at, receivedMarkedAt: now, receivedById: actor!.userId },
+      });
+    }
     await tx.kitGrant.updateMany({ where: { shipmentId }, data: { status: "PENDING", shipmentId: null, chosenAt: null } });
-    await tx.auditLog.create({ data: { brandId: s.brandId, actorType: "USER", actorId: actor!.userId, action: "shipment.rejected", entity: "Shipment", entityId: shipmentId, after: { reason: why } } });
+    await tx.auditLog.create({
+      data: {
+        brandId: s.brandId, actorType: "USER", actorId: actor!.userId, action: "shipment.rejected", entity: "Shipment", entityId: shipmentId,
+        after: elsewhere ? { reason: why, receivedElsewhere: { from, at: elsewhere.at?.toISOString() ?? null } } : { reason: why },
+      },
+    });
   });
 }
 
