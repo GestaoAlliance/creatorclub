@@ -13,6 +13,8 @@ import { ContractGate } from "@/components/portal/contract-gate";
 import { pendingContract } from "@/lib/contracts/sign";
 import { AwaitingContractGate } from "@/components/portal/awaiting-contract";
 import { awaitingContract } from "@/lib/autentique/applications";
+import { ReturnedGate } from "@/components/portal/returned-gate";
+import { returnedPending } from "@/lib/onboarding/return";
 import { unreadCount } from "@/lib/notifications/notify";
 import { loginBrand } from "@/lib/brands/assets";
 
@@ -54,6 +56,14 @@ export default async function PortalLayout({ children, params }: { children: Rea
   }
   const unread = await unreadCount(db(), ctx);
   const endedAt = ctx.status === "DEACTIVATED" ? (await db().creator.findUnique({ where: { id: ctx.creatorId }, select: { deactivatedAt: true } }))?.deactivatedAt ?? null : null;
+  // D-RETURNAPP: voltou para Candidatas: só o aviso de cadastro em análise até a equipe decidir.
+  if (!ctx.viewAs && (await returnedPending(db(), ctx.creatorId))) {
+    return (
+      <PortalShell ctx={ctx} unread={unread} endedAt={endedAt}>
+        <ReturnedGate brandName={ctx.brand.name} />
+      </PortalShell>
+    );
+  }
   // D-CONTRACTFLOW: aprovada esperando o contrato do Autentique: nada do portal até a parceria ficar ativa.
   const wait = ctx.viewAs ? null : await awaitingContract(db(), ctx.creatorId);
   if (wait) {

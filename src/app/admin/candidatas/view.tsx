@@ -13,7 +13,7 @@ import { CandidateBoard } from "./table";
 export const TABS: [ApplicationFilter, string][] = [["NEW", "Pendentes"], ["WAITING", "Esperando assinatura"], ["APPROVED", "Aprovadas"], ["REJECTED", "Recusadas"]];
 export const SORTS: [ApplicationSort, string][] = [["prioridade", "Prioridade"], ["antigas", "Mais antigas primeiro"], ["novas", "Mais novas primeiro"], ["seguidores", "Mais seguidores"]];
 const KINDS: [string, string][] = [["", "Todos os tipos"], ["INFLUENCER", "Influencer"], ["UGC", "UGC"], ["PRESCRITOR", "Prescritor"]];
-const SOURCES: [string, string][] = [["", "Todas as origens"], ["site_form", "Site"], ["captacao_form", "Captação"], ["hunter_form", "Hunter"], ["staff_form", "Equipe"]];
+const SOURCES: [string, string][] = [["", "Todas as origens"], ["site_form", "Site"], ["captacao_form", "Captação"], ["hunter_form", "Hunter"], ["staff_form", "Equipe"], ["returned", "Voltou das ativas"]];
 
 export type Search = { ver?: string; q?: string; tipo?: string; origem?: string; hunter?: string; marca?: string; ordem?: string };
 type Data = Awaited<ReturnType<typeof listApplications>>;

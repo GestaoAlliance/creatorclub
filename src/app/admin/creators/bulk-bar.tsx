@@ -1,14 +1,14 @@
 "use client";
 
-import { Download, KeyRound, MessageCircle, Tag, X } from "lucide-react";
+import { Download, KeyRound, MessageCircle, Tag, Undo2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ui } from "@/components/ui/styles";
 import { fillMessage, TEAM_MESSAGE_MAX } from "@/domain";
-import { bulkInviteAction, bulkMessageAction, bulkTagAction, type BulkInviteState, type BulkResult } from "./actions";
+import { bulkInviteAction, bulkMessageAction, bulkReturnAction, bulkTagAction, type BulkInviteState, type BulkResult } from "./actions";
 import type { Row } from "./list";
 
-type Panel = "" | "message" | "tag" | "invite";
+type Panel = "" | "message" | "tag" | "invite" | "return";
 
 /** D-REPORTS: baixa a ficha completa das marcadas em Excel (cada bloco conforme a permissão de quem baixa). */
 function download(rows: Row[]) {
@@ -19,7 +19,7 @@ function download(rows: Row[]) {
 
 /**
  * Barra das ações em grupo (D-CREATORLIST): aparece embaixo quando há creators marcadas. Mensagem (D-BULKMSG), tag,
- * convite de acesso ao portal (só para quem ainda não tem) e planilha.
+ * convite de acesso ao portal (só para quem ainda não tem), volta para Candidatas (D-RETURNAPP) e planilha.
  */
 export function BulkBar({ picked, onClear, tags, brandSlug, onInvites }: { picked: Row[]; onClear: () => void; tags: { id: string; name: string }[]; brandSlug: string; onInvites: (s: BulkInviteState) => void }) {
   const router = useRouter();
@@ -145,6 +145,22 @@ export function BulkBar({ picked, onClear, tags, brandSlug, onInvites }: { picke
             </div>
           </div>
         )}
+        {panel === "return" && (
+          <div className="flex flex-col gap-2 px-2 pt-2 text-sm">
+            <p className="font-semibold">Voltar {picked.length} para Candidatas</p>
+            <p className={ui.hint}>
+              Para quem entrou como ativa sem contrato, sem cupom de creator, sem venda e sem envio. Ela fica Pausada (nada é apagado) e aparece em
+              Candidatas como &quot;Voltou das ativas&quot;. Aprovando, segue o fluxo certo: contrato no Autentique, depois cupom e portal. Nenhuma
+              mensagem sai para ela; se entrar no portal, vê &quot;Cadastro em análise&quot;. Quem não se encaixa fica de fora, com o motivo.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setPanel("")} className={ui.ghostSm}>Cancelar</button>
+              <button type="button" disabled={busy} onClick={() => void run(() => bulkReturnAction(ids))} className={ui.btnSm}>
+                {busy ? "Voltando…" : `Voltar ${picked.length} para Candidatas`}
+              </button>
+            </div>
+          </div>
+        )}
         {result && <p role={result.error ? "alert" : "status"} className={`px-3 text-sm ${result.error ? "text-red-700 dark:text-red-400" : "text-emerald-700 dark:text-emerald-300"}`}>{result.error ?? result.ok}</p>}
         <div className="flex items-center gap-1">
           <span className="flex items-center gap-2 pl-3 pr-2 text-sm">
@@ -155,6 +171,7 @@ export function BulkBar({ picked, onClear, tags, brandSlug, onInvites }: { picke
             {tab("message", "Mensagem", MessageCircle)}
             {tab("tag", "Tag", Tag)}
             {tab("invite", "Convite", KeyRound)}
+            {tab("return", "Candidatas", Undo2)}
             <button type="button" onClick={() => download(picked)} aria-label="Planilha" title="Baixar a ficha completa das marcadas (Excel)" className="bulk-btn">
               <Download className="size-4" />
               <span className="hidden sm:inline">Planilha</span>

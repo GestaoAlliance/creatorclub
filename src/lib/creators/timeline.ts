@@ -65,7 +65,7 @@ export async function creatorTimeline(prisma: PrismaClient, actor: Actor, creato
   const money = can(actor.grants, "money.view", creator.brandId);
   const fiscal = can(actor.grants, "personal.fiscal", creator.brandId);
   const [apps, invites, autentique, signatures, assignments, policies, firstSale, releases, shipments, withdrawals, notes, selfEdits] = await Promise.all([
-    prisma.creatorApplication.findMany({ where: { creatorId }, select: { submittedAt: true, decidedAt: true, source: true } }),
+    prisma.creatorApplication.findMany({ where: { OR: [{ creatorId }, { returningCreatorId: creatorId }] }, select: { submittedAt: true, decidedAt: true, source: true, status: true } }),
     prisma.creatorInvite.findMany({ where: { accountId: creator.accountId }, select: { createdAt: true, acceptedAt: true } }),
     prisma.contractRequest.findMany({ where: { creatorId }, select: { sentAt: true, signedAt: true, rejectedAt: true, sandbox: true } }),
     prisma.contractSignature.findMany({ where: { creatorId }, select: { signedAt: true } }),
@@ -85,6 +85,12 @@ export async function creatorTimeline(prisma: PrismaClient, actor: Actor, creato
     if (at) ev.push({ at, kind, title, detail: detail ?? null });
   };
   for (const a of apps) {
+    // D-RETURNAPP: a volta para Candidatas e a decisão dela.
+    if (a.source === "returned") {
+      add(a.submittedAt, "signup", "Voltou para Candidatas (entrou sem contrato)");
+      add(a.decidedAt, "approval", a.status === "REJECTED" ? "Volta para Candidatas recusada" : "Aprovada de novo em Candidatas");
+      continue;
+    }
     add(a.submittedAt, "signup", a.source === "site_form" ? "Cadastro pelo site" : "Inscrição pelo formulário");
     add(a.decidedAt, "approval", "Inscrição aprovada");
   }

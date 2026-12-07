@@ -324,6 +324,24 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-428 — 2026-12-07 — Voltar para Candidatas quem entrou sem contrato (D-RETURNAPP)
+
+- Pedido da Fátima: quem entrou como ativa sem contrato, sem cupom de creator, sem venda e sem envio volta para Candidatas
+  para a parceria ser feita do jeito certo (aprovação → contrato no Autentique → cupom e portal).
+- `src/lib/onboarding/return.ts`: `returnToApplications` (ficha: "Voltar para Candidatas"; lista: ação em grupo "Candidatas").
+  A creator fica Pausada; nasce uma candidatura `source = returned` que aponta o mesmo cadastro (`returningCreatorId`),
+  com os dados da última inscrição. Quem não se encaixa fica de fora com o motivo. Nenhuma mensagem sai para ela.
+- Aprovar reativa a mesma creator (não cria outra); a taxa antiga termina e vale a da aprovação; o envio inicial ainda não
+  escolhido continua o mesmo. Recusar deixa Pausada.
+- Portal: "Cadastro em análise" até a decisão; pedido do envio inicial bloqueado no servidor.
+- Origem continua a da inscrição antiga; linha do tempo mostra a volta.
+- Migração `20261220090000_returned_application`: coluna, FK, travas `CreatorApplication_returned` e
+  `CreatorApplication_returning_open` (testadas pelo nome).
+- Testes: `test/return.test.ts`, `test/integration/return-application.test.ts`. typecheck, 443 unitários e 403 de
+  integração passando; `migrate diff` vazio.
+- Produção (depois do merge, com o OK do responsável): 16 da Botanika (das 17 da lista; a Géssica fica de fora porque já
+  recebeu envio).
+
 ### CP-426 — 2026-12-07 — Por que ela tem cada valor, em cada cartão (D-WHYVALUE)
 
 - `src/domain/money-why.ts`: `whyHeld` e `whyAvailable` montam a frase a partir do extrato inteiro e da regra de liberação da marca.

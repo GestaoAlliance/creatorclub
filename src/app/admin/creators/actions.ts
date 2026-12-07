@@ -11,6 +11,8 @@ import { configuredSender } from "@/lib/email/sender";
 import { staffContext } from "@/lib/staff/context";
 import { TeamError } from "@/lib/team/invites";
 import { inviteCreatorsInBulk, type BulkInviteResult } from "@/lib/team/creator-invites";
+import { ApplicationError } from "@/lib/onboarding/applications";
+import { returnResultText, returnToApplications } from "@/lib/onboarding/return";
 
 export type BulkInviteState = { results?: BulkInviteResult[]; error?: string } | undefined;
 
@@ -70,6 +72,22 @@ export async function peekAction(creatorId: string): Promise<CreatorPeek | null>
     return await creatorPeek(db(), actor, creatorId);
   } catch (error) {
     if (error instanceof PeekError) return null;
+    throw error;
+  }
+}
+
+/** D-RETURNAPP: as marcadas (sem contrato, cupom, venda nem envio) voltam para Candidatas. */
+export async function bulkReturnAction(creatorIds: string[]): Promise<BulkResult> {
+  const actor = await currentActor();
+  const { brand } = actor ? await staffContext(actor) : { brand: null };
+  if (!actor || !brand) return { error: "Sem permissão." };
+  try {
+    const r = await returnToApplications(db(), actor, creatorIds);
+    revalidatePath("/admin/creators");
+    revalidatePath("/admin/candidatas");
+    return returnResultText(r.returned.length, r.skipped);
+  } catch (error) {
+    if (error instanceof ApplicationError) return { error: error.message };
     throw error;
   }
 }

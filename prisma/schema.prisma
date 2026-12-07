@@ -430,35 +430,36 @@ model Creator {
   createdAt               DateTime          @default(now())
   updatedAt               DateTime          @updatedAt
 
-  originHunter       User?                      @relation("CreatorOriginHunter", fields: [originHunterId], references: [id], onDelete: Restrict)
-  brand              Brand                      @relation(fields: [brandId], references: [id], onDelete: Restrict)
-  account            CreatorAccount             @relation(fields: [accountId], references: [id], onDelete: Restrict)
-  commissionPolicies CommissionPolicy[]
-  couponAssignments  CouponAssignment[]
-  attributions       OrderAttribution[]
-  ledgerEntries      LedgerEntry[]
-  withdrawals        Withdrawal[]
-  shipments          Shipment[]
-  termsAcceptances   TermsAcceptance[]
-  contractSignatures ContractSignature[]
-  contractRequests   ContractRequest[]
-  terminations       CreatorTermination[]
-  ladderMonths       LadderMonth[]
-  legacyContracts    AutentiqueLegacyContract[]
-  actionsDone        ActionDone[]
-  notifications      Notification[]
-  commissionReleases CommissionRelease[]
-  legacyPayments     LegacyPayment[]
-  openingPaid        OpeningPaid[]
-  kitGrants          KitGrant[]
-  ugcVideos          UgcVideo[]
-  contractFile       File?                      @relation("CreatorContractFile", fields: [contractFileId], references: [id], onDelete: Restrict)
-  contractTemplate   ContractTemplate?          @relation(fields: [contractTemplateId, brandId], references: [id, brandId], onDelete: Restrict)
-  creatorNotes       CreatorNote[]
-  tagLinks           CreatorTagLink[]
-  campaignEntries    CampaignEntry[]
-  campaignPrizes     CampaignPrize[]
-  posts              CreatorPost[]
+  originHunter         User?                      @relation("CreatorOriginHunter", fields: [originHunterId], references: [id], onDelete: Restrict)
+  brand                Brand                      @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  account              CreatorAccount             @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  commissionPolicies   CommissionPolicy[]
+  couponAssignments    CouponAssignment[]
+  attributions         OrderAttribution[]
+  ledgerEntries        LedgerEntry[]
+  withdrawals          Withdrawal[]
+  shipments            Shipment[]
+  termsAcceptances     TermsAcceptance[]
+  contractSignatures   ContractSignature[]
+  contractRequests     ContractRequest[]
+  terminations         CreatorTermination[]
+  ladderMonths         LadderMonth[]
+  legacyContracts      AutentiqueLegacyContract[]
+  actionsDone          ActionDone[]
+  notifications        Notification[]
+  commissionReleases   CommissionRelease[]
+  legacyPayments       LegacyPayment[]
+  openingPaid          OpeningPaid[]
+  kitGrants            KitGrant[]
+  ugcVideos            UgcVideo[]
+  contractFile         File?                      @relation("CreatorContractFile", fields: [contractFileId], references: [id], onDelete: Restrict)
+  contractTemplate     ContractTemplate?          @relation(fields: [contractTemplateId, brandId], references: [id, brandId], onDelete: Restrict)
+  creatorNotes         CreatorNote[]
+  tagLinks             CreatorTagLink[]
+  campaignEntries      CampaignEntry[]
+  campaignPrizes       CampaignPrize[]
+  posts                CreatorPost[]
+  returnedApplications CreatorApplication[]       @relation("ReturnedApplications")
 
   shipmentReviews ShipmentReview[]
   dataFixRequests DataFixRequest[]
@@ -1066,64 +1067,68 @@ enum ApplicationStatus {
 /// Resposta do formulário de cadastro (D-ONBOARD). Chega pelo script do Google Forms; a equipe aprova (vira creator,
 /// cupom, taxa e convite) ou recusa. A resposta original fica em `raw`.
 model CreatorApplication {
-  id               String            @id @default(uuid())
-  brandId          String
-  source           String // hunter_form | captacao_form (D-CAPTACAO)
-  externalKey      String // id da resposta no Google Forms
-  submittedAt      DateTime
-  fullName         String
-  email            String?
-  phone            String?
-  instagram        String?
-  followers        String?
-  niche            String?
-  kindAnswer       String? // resposta do "Sou:"
-  address          String?
-  suggestedCoupon  String?
-  cpf              String?
-  cnpj             String?
-  companyName      String?
-  pixKey           String?
-  storiesViews     String? // D-CAPTACAO: "Quantos visualizações tem seus stories?"
-  brandsWanted     String? // D-CAPTACAO: "Tenho interesse em representar:" (Botanika / Botanika e VermeFree)
-  collabInterest   String? // D-CAPTACAO: interesse em collab com o perfil da marca (Sim/Não)
-  note             String? // observação da equipe (ex.: status da planilha antiga)
-  hunterCode       String? // D-HUNTERLINK: "Código de quem te convidou" (vem pré-preenchido pelo link do hunter)
-  hunterLinkId     String?
+  id                 String            @id @default(uuid())
+  brandId            String
+  source             String // hunter_form | captacao_form (D-CAPTACAO) | site_form | staff_form | returned (D-RETURNAPP)
+  externalKey        String // id da resposta no Google Forms
+  submittedAt        DateTime
+  fullName           String
+  email              String?
+  phone              String?
+  instagram          String?
+  followers          String?
+  niche              String?
+  kindAnswer         String? // resposta do "Sou:"
+  address            String?
+  suggestedCoupon    String?
+  cpf                String?
+  cnpj               String?
+  companyName        String?
+  pixKey             String?
+  storiesViews       String? // D-CAPTACAO: "Quantos visualizações tem seus stories?"
+  brandsWanted       String? // D-CAPTACAO: "Tenho interesse em representar:" (Botanika / Botanika e VermeFree)
+  collabInterest     String? // D-CAPTACAO: interesse em collab com o perfil da marca (Sim/Não)
+  note               String? // observação da equipe (ex.: status da planilha antiga)
+  hunterCode         String? // D-HUNTERLINK: "Código de quem te convidou" (vem pré-preenchido pelo link do hunter)
+  hunterLinkId       String?
   /// D-ORIGIN: etiqueta de campanha do link do cadastro (`?origem=`) e "Como conheceu a marca?" (opcional).
-  campaignTag      String?
-  heardFrom        String?
-  tiktok           String? // D-SIGNUPACCOUNT
+  campaignTag        String?
+  heardFrom          String?
+  tiktok             String? // D-SIGNUPACCOUNT
   /// M4.2 (D-TAGS): data de nascimento informada na candidatura (vai para a conta na aprovação).
-  birthDate        DateTime?         @db.Date
+  birthDate          DateTime?         @db.Date
   /// D-SIGNUPACCOUNT: conta criada no próprio cadastro (com login); a aprovação usa esta conta.
-  accountId        String?
+  accountId          String?
   /// D-SIGNUP: inscrição pelo formulário do próprio sistema — quando aceitou o uso dos dados e hash do IP do dia
   /// (só para limitar envios repetidos; o IP em si nunca é gravado).
-  consentAt        DateTime?
-  ipHash           String?
-  raw              Json
-  status           ApplicationStatus @default(NEW)
-  decidedAt        DateTime?
-  decidedById      String?
-  decisionNote     String?
-  creatorId        String?
+  consentAt          DateTime?
+  ipHash             String?
+  raw                Json
+  status             ApplicationStatus @default(NEW)
+  decidedAt          DateTime?
+  decidedById        String?
+  decisionNote       String?
+  creatorId          String?
+  /// D-RETURNAPP: creator que voltou das ativas para Candidatas (source = returned); a aprovação reativa este cadastro.
+  returningCreatorId String?
   /// D-AUTENTIQUE2: por que o contrato automático não saiu (ex.: cupom já existe); limpo quando sai.
-  contractError    String?
+  contractError      String?
   /// D-CONTRACTFLOW: escolhas do cadastro do site ("Vai receber como:" e "Envio inicial:").
-  payoutAnswer     String?
-  welcomeAnswer    String?
-  prospects        Prospect[]
-  contractRequests ContractRequest[]
-  createdAt        DateTime          @default(now())
+  payoutAnswer       String?
+  welcomeAnswer      String?
+  prospects          Prospect[]
+  contractRequests   ContractRequest[]
+  createdAt          DateTime          @default(now())
 
-  brand      Brand           @relation(fields: [brandId], references: [id], onDelete: Restrict)
-  hunterLink HunterLink?     @relation(fields: [hunterLinkId], references: [id], onDelete: Restrict)
-  account    CreatorAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  brand            Brand           @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  hunterLink       HunterLink?     @relation(fields: [hunterLinkId], references: [id], onDelete: Restrict)
+  account          CreatorAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  returningCreator Creator?        @relation("ReturnedApplications", fields: [returningCreatorId, brandId], references: [id, brandId], onDelete: Restrict)
 
   @@unique([brandId, source, externalKey])
   @@unique([id, brandId])
   @@index([accountId])
+  @@index([returningCreatorId])
   @@index([brandId, status, submittedAt])
 }
 

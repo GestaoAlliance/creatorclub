@@ -22,6 +22,8 @@ import { formatBRL } from "@/domain";
 import { addCreatorNote, NoteError } from "@/lib/creators/timeline";
 import { addCreatorTag, removeCreatorTag, TagError } from "@/lib/creators/tags";
 import { archiveCreator, ArchiveError, unarchiveCreator } from "@/lib/creators/archive";
+import { ApplicationError } from "@/lib/onboarding/applications";
+import { returnResultText, returnToApplications } from "@/lib/onboarding/return";
 import { OriginError, setCreatorOrigin } from "@/lib/creators/origin";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { assertCanAttach, assertUploadId, attachAndRelease, CONTRACT_BUCKET, ContractFileError, contractFilePath, MAX_CONTRACT_BYTES } from "@/lib/contracts/attachment";
@@ -324,4 +326,18 @@ export async function terminationAction(_p: State, form: FormData): Promise<Stat
     const r = await scheduleTermination(db(), await currentActor(), id, String(form.get("endDay") ?? ""), {}, { sendDistrato: form.get("distrato") === "on" });
     return { ok: r.immediate ? "Parceria encerrada agora: ela já está Desligada." : "Encerramento agendado." };
   }, "Encerramento agendado.");
+}
+
+/** D-RETURNAPP: volta para Candidatas (sem contrato, cupom, venda nem envio); fica Pausada até a nova aprovação. */
+export async function returnAction(_p: State, form: FormData): Promise<State> {
+  const id = String(form.get("creatorId") ?? "");
+  try {
+    const r = await returnToApplications(db(), await currentActor(), [id]);
+    revalidatePath(`/admin/creators/${id}`);
+    revalidatePath("/admin/candidatas");
+    return returnResultText(r.returned.length, r.skipped);
+  } catch (error) {
+    if (error instanceof ApplicationError) return { error: error.message };
+    throw error;
+  }
 }

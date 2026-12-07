@@ -2,7 +2,7 @@
 
 import { Tag as TagIcon, X } from "lucide-react";
 import { useActionState, useEffect, useState } from "react";
-import { pricingAction, adjustAction, checklistAction, contactAction, couponCreateAction, inviteAction, categoriesAction, rateAction, rateFixAction, reviewedAction, statusAction, ugcGoalAction, ugcVideoAction, ugcVideoRemoveAction, type State, noteAction, addTagAction, removeTagAction, profileAction, archiveAction, terminationAction } from "./actions";
+import { pricingAction, adjustAction, checklistAction, contactAction, couponCreateAction, inviteAction, categoriesAction, rateAction, rateFixAction, reviewedAction, statusAction, ugcGoalAction, ugcVideoAction, ugcVideoRemoveAction, type State, noteAction, addTagAction, removeTagAction, profileAction, archiveAction, returnAction, terminationAction } from "./actions";
 
 import { Msg } from "@/components/ui/msg";
 import { CREATOR_CATEGORIES, CREATOR_CATEGORY_LABEL, NICHES } from "@/domain";
@@ -442,6 +442,39 @@ export function ProfileForm({ creatorId, p }: { creatorId: string; p: { professi
       </div>
       <Msg state={state} />
       <button className={btn} disabled={pending}>Salvar perfil</button>
+    </form>
+  );
+}
+
+/** D-RETURNAPP: voltar para Candidatas pede confirmação; já voltou: mostra desde quando espera e o link. */
+export function ReturnForm({ creatorId, pendingSince }: { creatorId: string; pendingSince: Date | null }) {
+  const [state, action, pending] = useActionState(returnAction, undefined);
+  const [confirm, setConfirm] = useState(false);
+  if (pendingSince)
+    return (
+      <p className={ui.hint}>
+        Voltou para Candidatas em {pendingSince.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })} e espera a nova aprovação.{" "}
+        <a href="/admin/candidatas?origem=returned" className="font-medium text-brand underline">Ver em Candidatas</a>
+      </p>
+    );
+  return (
+    <form action={action} className="flex flex-col gap-2">
+      <input type="hidden" name="creatorId" value={creatorId} />
+      {!confirm ? (
+        <button type="button" className={`${ui.ghostSm} self-start`} onClick={() => setConfirm(true)}>Voltar para Candidatas</button>
+      ) : (
+        <>
+          <p className={ui.hint}>
+            Para quem entrou sem contrato, cupom, venda nem envio. Ela fica Pausada e aparece em Candidatas como &quot;Voltou das ativas&quot;; aprovando,
+            segue o fluxo certo (contrato, depois cupom e portal). Nenhuma mensagem sai para ela; no portal ela vê &quot;Cadastro em análise&quot;.
+          </p>
+          <div className="flex gap-2">
+            <button className={ui.btnSm} disabled={pending}>{pending ? "Voltando…" : "Sim, voltar para Candidatas"}</button>
+            <button type="button" className={ui.ghostSm} onClick={() => setConfirm(false)}>Cancelar</button>
+          </div>
+        </>
+      )}
+      <Msg state={state} />
     </form>
   );
 }
