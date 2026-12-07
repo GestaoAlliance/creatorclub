@@ -23,28 +23,67 @@ export function monthClosesAt(month: string, timeZone: string = DEFAULT_TIMEZONE
   return startOfLocalDay(`${nextMonthKey(month)}-01`, timeZone);
 }
 
-export type PlannedRelease = { month: string; salesCents: number };
+export type PlannedRelease = { month: string; salesCents: number; baseCents: number };
+
+/**
+ * D-MINBALANCE (responsável, 2026-12-07): o acumulado novo libera quando chega ao mínimo sozinho ou, somado ao saldo
+ * que a creator já tem disponível para saque (`baseCents`, nunca negativo; saque pedido não conta), chega ao mínimo.
+ * Só vale com comissão nova (acumulado > 0). `baseCents` = 0 mantém a regra antiga (marca que conta vendas).
+ */
+export function releaseReached(accumulatedCents: number, minCents: number, baseCents = 0): boolean {
+  return accumulatedCents >= minCents || (accumulatedCents > 0 && accumulatedCents + Math.max(0, baseCents) >= minCents);
+}
+
+export type ReleaseStatus = {
+  reached: boolean;
+  /** Quanto falta (0 quando chegou, ou quando qualquer comissão nova já libera porque o saldo passa do mínimo). */
+  missingCents: number;
+  /** O saldo já liberado entra na conta (chegou ou falta menos por causa dele). */
+  usesBalance: boolean;
+  /** Acumulado + saldo usado, sobre o mínimo, até 100. */
+  pct: number;
+};
+
+/** Situação do mínimo para as telas (portal, ficha, painel, fila e avisos): mesma regra do fechamento. */
+export function releaseStatus(r: { accumulatedCents: number; minCents: number; baseCents?: number }): ReleaseStatus {
+  const base = Math.max(0, r.baseCents ?? 0);
+  const reached = releaseReached(r.accumulatedCents, r.minCents, base);
+  const usesBalance = base > 0 && r.accumulatedCents < r.minCents;
+  const sum = Math.max(0, r.accumulatedCents) + (usesBalance ? base : 0);
+  return {
+    reached,
+    missingCents: reached ? 0 : Math.max(0, r.minCents - sum),
+    usesBalance,
+    pct: r.minCents > 0 ? Math.min(100, Math.round((sum / r.minCents) * 100)) : 100,
+  };
+}
 
 /**
  * Liberações que o fechamento deve gravar, do mês seguinte à última liberação até `lastClosedMonth`.
- * `salesByMonth`: vendas elegíveis da creator por mês do pagamento (D-MONTH).
+ * `salesByMonth`: vendas (ou comissão) elegíveis da creator por mês do pagamento (D-MONTH).
+ * `baseCents`: saldo disponível para saque no fechamento (D-MINBALANCE, só na marca que conta comissão); cada liberação
+ * soma ao saldo das seguintes. Sem `baseCents`, a regra antiga (o acumulado chega ao mínimo sozinho).
  */
 export function planReleases(input: {
   salesByMonth: ReadonlyMap<string, number>;
   releasedThrough: string | null;
   lastClosedMonth: string;
   minCents: number;
+  baseCents?: number | undefined;
 }): PlannedRelease[] {
   const { salesByMonth, releasedThrough, lastClosedMonth, minCents } = input;
   if (!Number.isSafeInteger(minCents) || minCents <= 0) throw new RangeError(`mínimo inválido: ${minCents}`);
   const pending = [...salesByMonth.keys()].filter((m) => releasedThrough === null || m > releasedThrough).sort();
   if (pending.length === 0) return [];
   const out: PlannedRelease[] = [];
+  const withBase = input.baseCents !== undefined;
+  let base = Math.max(0, input.baseCents ?? 0);
   let acc = 0;
   for (let m = pending[0]!; m <= lastClosedMonth; m = nextMonthKey(m)) {
     acc += salesByMonth.get(m) ?? 0;
-    if (acc >= minCents) {
-      out.push({ month: m, salesCents: acc });
+    if (releaseReached(acc, minCents, base)) {
+      out.push({ month: m, salesCents: acc, baseCents: acc >= minCents ? 0 : base });
+      if (withBase) base += acc;
       acc = 0;
     }
   }

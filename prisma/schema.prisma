@@ -1137,6 +1137,7 @@ model CommissionRelease {
   month      String // AAAA-MM
   salesCents Int // acumulado desde a liberação anterior até `month` (vendas ou comissão, conforme `basis`)
   minCents   Int // mínimo vigente no fechamento
+  baseCents  Int          @default(0) // D-MINBALANCE: saldo disponível somado para chegar ao mínimo (0 = chegou sozinha)
   basis      ReleaseBasis @default(SALES) // D-MIN100: o que `salesCents` e `minCents` contam
   releasedAt DateTime     @default(now())
 

@@ -1,6 +1,6 @@
 import type { PrismaClient, ReleaseBasis } from "@/generated/prisma/client";
 import { accumulatedSales, dayKey, isUgcOnly, monthKey, noticeEmail, notices, PORTAL_ONLY_NOTICE_KINDS, releaseMinFor, type Notice } from "@/domain";
-import { creatorBalance, releaseAmountsByMonth, releasedThroughFor } from "@/lib/commission/release";
+import { availableBalances, creatorBalance, releaseAmountsByMonth, releasedThroughFor } from "@/lib/commission/release";
 import { dayOf } from "@/lib/creators/contract";
 import { idleFor } from "@/lib/creators/idle";
 import { ladderDailyNotices } from "@/lib/ladder";
@@ -84,11 +84,18 @@ async function brandNotices(
 
   // Perto do mínimo: passou de 70% do mínimo do contrato e ainda não chegou (uma vez por mês).
   const ids = partners.map((c) => c.id);
-  const [sales, released] = await Promise.all([releaseAmountsByMonth(prisma, ids, tz, brand.releaseBasis), releasedThroughFor(prisma, ids)]);
+  const [sales, released, balances] = await Promise.all([
+    releaseAmountsByMonth(prisma, ids, tz, brand.releaseBasis),
+    releasedThroughFor(prisma, ids),
+    brand.releaseBasis === "COMMISSION" ? availableBalances(prisma, ids, tz, now) : Promise.resolve(new Map<string, number>()),
+  ]);
   for (const c of partners) {
     const min = releaseMinFor(c.categories, brand, c.contractTemplate);
     if (!min) continue;
     const acc = accumulatedSales(sales.get(c.id)!, released.get(c.id) ?? null, month);
+    // D-MINBALANCE: quem tem saldo já liberado pode liberar com menos; o texto deste aviso fala só do mínimo do
+    // contrato, então ele sai só para quem não tem saldo somando (texto novo passa pela Vanessa antes).
+    if ((balances.get(c.id) ?? 0) > 0) continue;
     if (acc >= min * NEAR_MIN_SHARE && acc < min) push(c.id, notices.nearMinimum(month, min - acc, brand.releaseBasis === "COMMISSION"));
   }
 

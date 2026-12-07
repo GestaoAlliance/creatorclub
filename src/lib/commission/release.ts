@@ -181,6 +181,8 @@ export type ReleaseProgress = {
   minCents: number | null;
   /** Acumulado (vendas ou comissão) desde a última liberação, contando o mês corrente. */
   accumulatedCents: number;
+  /** D-MINBALANCE: saldo disponível para saque que soma com o acumulado (0 na marca que conta vendas). */
+  baseCents: number;
   /** Próximo fechamento (dia 1 do mês seguinte). */
   nextClosingAt: Date;
 };
@@ -197,13 +199,18 @@ export async function releaseProgress(prisma: Db, creatorId: string, now: Date):
   });
   const tz = creator.brand.timezone;
   const basis = creator.brand.releaseBasis;
-  const [sales, released] = await Promise.all([releaseAmountsByMonth(prisma, [creatorId], tz, basis), releasedThroughFor(prisma, [creatorId])]);
+  const [sales, released, available] = await Promise.all([
+    releaseAmountsByMonth(prisma, [creatorId], tz, basis),
+    releasedThroughFor(prisma, [creatorId]),
+    basis === "COMMISSION" ? availableBalances(prisma, [creatorId], tz, now) : Promise.resolve(new Map<string, number>()),
+  ]);
   const releasedThrough = released.get(creatorId) ?? null;
   return {
     releasedThrough,
     basis,
     minCents: releaseMinFor(creator.categories, creator.brand, creator.contractTemplate),
     accumulatedCents: accumulatedSales(sales.get(creatorId)!, releasedThrough, monthKey(now, tz)),
+    baseCents: Math.max(0, available.get(creatorId) ?? 0),
     nextClosingAt: monthClosesAt(monthKey(now, tz), tz),
   };
 }
@@ -249,19 +256,28 @@ async function closeBrandMonth(
         select: { id: true, categories: true, contractTemplate: { select: { releaseMinCents: true } } },
       });
       const ids = creators.map((c) => c.id);
-      const [sales, released] = await Promise.all([releaseAmountsByMonth(tx, ids, brand.timezone, brand.releaseBasis), releasedThroughFor(tx, ids)]);
+      // D-MINBALANCE: na marca que conta comissão, o saldo já disponível para saque soma com a comissão nova.
+      const [sales, released, available] = await Promise.all([
+        releaseAmountsByMonth(tx, ids, brand.timezone, brand.releaseBasis),
+        releasedThroughFor(tx, ids),
+        brand.releaseBasis === "COMMISSION" ? availableBalances(tx, ids, brand.timezone, now) : Promise.resolve(new Map<string, number>()),
+      ]);
       const rows = creators.flatMap((c) => {
         const minCents = releaseMinFor(c.categories, brand, c.contractTemplate);
         if (minCents === null) return []; // contrato sem comissão (UGC permuta)
-        return planReleases({ salesByMonth: sales.get(c.id)!, releasedThrough: released.get(c.id) ?? null, lastClosedMonth: month, minCents }).map(
-          (r) => ({ brandId: brand.id, creatorId: c.id, month: r.month, salesCents: r.salesCents, minCents, basis: brand.releaseBasis, releasedAt: now }),
+        const baseCents = brand.releaseBasis === "COMMISSION" ? (available.get(c.id) ?? 0) : undefined;
+        return planReleases({ salesByMonth: sales.get(c.id)!, releasedThrough: released.get(c.id) ?? null, lastClosedMonth: month, minCents, baseCents }).map(
+          (r) => ({ brandId: brand.id, creatorId: c.id, month: r.month, salesCents: r.salesCents, baseCents: r.baseCents, minCents, basis: brand.releaseBasis, releasedAt: now }),
         );
       });
       if (mode === "catchup" && rows.length === 0) return 0;
       if (rows.length) await tx.commissionRelease.createMany({ data: rows });
       // D-GOALKIT (2026-10-27): o kit mensal por faixa saiu; o produto vem pela meta de R$ 1.000 (`grantGoalKits`).
       // U5 (D-NOTICES): avisa quem teve comissão liberada neste fechamento.
-      await notify(tx, [...new Set(rows.map((r) => r.creatorId))].map((creatorId) => ({ brandId: brand.id, creatorId, notice: notices.commissionReleased(month, brand.withdrawalWindowStartDay ? withdrawalDays({ withdrawalWindowStartDay: brand.withdrawalWindowStartDay, withdrawalWindowEndDay: brand.withdrawalWindowEndDay ?? 10, withdrawalPayFromDay: brand.withdrawalPayFromDay ?? null, withdrawalPayByDay: brand.withdrawalPayByDay ?? 15 }) : undefined) })));
+      const days = brand.withdrawalWindowStartDay ? withdrawalDays({ withdrawalWindowStartDay: brand.withdrawalWindowStartDay, withdrawalWindowEndDay: brand.withdrawalWindowEndDay ?? 10, withdrawalPayFromDay: brand.withdrawalPayFromDay ?? null, withdrawalPayByDay: brand.withdrawalPayByDay ?? 15 }) : undefined;
+      // D-MINBALANCE: quem liberou somando o saldo recebe o texto que explica isso.
+      const withBalance = new Map(rows.filter((r) => r.baseCents > 0).map((r) => [r.creatorId, r.minCents]));
+      await notify(tx, [...new Set(rows.map((r) => r.creatorId))].map((creatorId) => ({ brandId: brand.id, creatorId, notice: notices.commissionReleased(month, days, withBalance.get(creatorId)) })));
       const closing = alreadyClosed ?? (await tx.monthClosing.create({ data: { brandId: brand.id, month, releases: rows.length, closedAt: now } }));
       await tx.auditLog.create({
         data: {
