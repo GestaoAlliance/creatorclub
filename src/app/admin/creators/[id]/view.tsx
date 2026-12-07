@@ -14,7 +14,7 @@ import { badge, ui } from "@/components/ui/styles";
 import type { WithdrawBlock } from "@/lib/payouts/withdraw-blocks";
 import { birthdayLabel, CREATOR_CATEGORY_LABEL, creatorFileNeeds, formatBRL, instagramUrl, isUgcOnly, whatsappChatUrl, type CreatorCategoryValue } from "@/domain";
 import { viewAsAction } from "@/app/portal/actions";
-import { LEDGER_LABEL, type creatorStatement } from "@/lib/commission/statement";
+import { LEDGER_LABEL, OPENING_TAB, statementTabLabel, type creatorStatement } from "@/lib/commission/statement";
 import { STATUS_LABEL, type creatorProfile } from "@/lib/creators/profile";
 import type { creatorTermsStatus } from "@/lib/terms/terms";
 import type { creatorContractSignature } from "@/lib/contracts/sign";
@@ -377,10 +377,16 @@ export function CreatorProfileView({ p, st, terms, contract, requestId, numbers,
                 <nav aria-label="Mês" className="flex flex-wrap gap-2">
                   {st.months.map((m) => (
                     <Link prefetch={false} key={m.month} href={`/admin/creators/${p.id}?mes=${m.month}`} className={m.month === st.month ? ui.pillOn : ui.pill}>
-                      {m.month.slice(5)}/{m.month.slice(2, 4)} · {formatBRL(m.totalCents)}
+                      {statementTabLabel(m.month)} · {formatBRL(m.totalCents)}
                     </Link>
                   ))}
                 </nav>
+              )}
+              {st.month === OPENING_TAB && (
+                <p className={ui.hint}>
+                  O que ela recebeu antes do Creator Club, descontado do saldo uma vez só. Fica separado dos meses para cada
+                  mês mostrar só as comissões e os saques dele.
+                </p>
               )}
               {st.lines.length === 0 ? (
                 <p className={ui.muted}>Nenhum lançamento.</p>

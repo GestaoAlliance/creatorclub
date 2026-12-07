@@ -5,7 +5,7 @@ import { CopyButton } from "./copy-button";
 import { PayCalendar } from "@/components/ui/pay-calendar";
 import Link from "next/link";
 import { formatBRL, monthNamePt, payDaysText, type WithdrawalDays } from "@/domain";
-import { LEDGER_LABEL } from "@/lib/commission/statement";
+import { LEDGER_LABEL, OPENING_TAB, statementTabLabel } from "@/lib/commission/statement";
 import { CancelWithdrawalButton } from "./cancel-withdrawal";
 import { NfDataList } from "./nf-data";
 import { HelpTip } from "@/components/ui/tour";
@@ -233,14 +233,14 @@ export function WithdrawalView({ tab, base, justRequested = false, days, extras 
             <nav aria-label="Mês" className="flex flex-wrap gap-2">
               {st.months.map((m) => (
                 <Link key={m.month} href={`${base}/saque?mes=${m.month}`} className={`rounded-full px-3 py-1 text-xs ${m.month === st.month ? "bg-brand font-semibold text-white" : "glass"}`}>
-                  {monthLabel(m.month)}
+                  {m.month === OPENING_TAB ? statementTabLabel(m.month) : monthLabel(m.month)}
                 </Link>
               ))}
             </nav>
           )}
           </div>
         {st.lines.length === 0 ? (
-          <p className="py-4 text-sm text-stone-500">Nenhuma movimentação neste mês.</p>
+          <p className="py-4 text-sm text-stone-500">Nenhuma movimentação {st.month === OPENING_TAB ? "aqui" : "neste mês"}.</p>
         ) : (
           // Ajuste do responsável: cada dia numa linha (abre ao tocar; só o mais recente vem aberto), lançamentos em linhas finas.
           <ul className="-mx-5 divide-y divide-stone-200/70 border-y border-stone-200/70 dark:divide-white/10 dark:border-white/10">
@@ -258,7 +258,7 @@ export function WithdrawalView({ tab, base, justRequested = false, days, extras 
                       <li key={l.id} className="flex items-center gap-2 py-2 pl-11 pr-5 text-sm">
                         {l.amountCents < 0 ? <ArrowDownLeft className="size-3.5 shrink-0 text-red-600" /> : <ArrowUpRight className="size-3.5 shrink-0 text-brand dark:text-brand-2" />}
                         <span className="min-w-0 flex-1 truncate">{LEDGER_LABEL[l.type]}{l.orderName && <span className="text-xs text-stone-500"> · {l.orderName}</span>}{l.held && <span className="text-xs text-amber-700 dark:text-amber-300"> · a liberar</span>}</span>
-                        <span className={`w-20 shrink-0 text-right font-semibold tabular-nums ${l.amountCents < 0 ? "text-red-700 dark:text-red-400" : ""}`}><span className="money">{formatBRL(l.amountCents)}</span></span>
+                        <span className={`shrink-0 whitespace-nowrap text-right font-semibold tabular-nums ${l.amountCents < 0 ? "text-red-700 dark:text-red-400" : ""}`}><span className="money">{formatBRL(l.amountCents)}</span></span>
                       </li>
                     ))}
                   </ul>
@@ -269,7 +269,9 @@ export function WithdrawalView({ tab, base, justRequested = false, days, extras 
         )}
         {st.months.length > 0 && (
           <p className="mt-3 text-xs text-stone-500">
-            Total de {monthLabel(st.month)}: {formatBRL(st.months.find((m) => m.month === st.month)?.totalCents ?? 0)}. Venda conta no mês do pagamento.
+            {st.month === OPENING_TAB
+              ? <>O que você recebeu antes do Creator Club: {formatBRL(st.months.find((m) => m.month === st.month)?.totalCents ?? 0)}, descontado do seu saldo uma vez só.</>
+              : <>Total de {monthLabel(st.month)}: {formatBRL(st.months.find((m) => m.month === st.month)?.totalCents ?? 0)}. Venda conta no mês do pagamento.</>}
           </p>
         )}
         </Fold>

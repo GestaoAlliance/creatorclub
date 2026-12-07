@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { loadActor } from "@/lib/auth/actor";
-import { creatorStatement } from "@/lib/commission/statement";
+import { creatorStatement, OPENING_TAB, statementTabLabel } from "@/lib/commission/statement";
 import { commissionEntry, seedBrand, testClient } from "./fixtures";
 
 const prisma = testClient();
@@ -80,5 +80,42 @@ describe("saldo e extrato (banco real)", () => {
     await expect(creatorStatement(prisma, pagamento, creator.id, { month: "2026-13" })).rejects.toThrow(/Mês inválido/);
     const empty = await creatorStatement(prisma, pagamento, creator.id, { now: T("2026-10-06T12:00:00Z") });
     expect(empty).toMatchObject({ months: [], month: "2026-10", lines: [], balance: { totalCents: 0 } });
+  });
+
+  it("já pago antes do Creator Club fica numa aba própria, fora do mês em que foi lançado (D-OPENINGSPLIT)", async () => {
+    const { brand, creator, order } = await seedBrand(prisma); // pedido pago em 2026-09-01
+    const ids = { brandId: brand.id, creatorId: creator.id, orderId: order.id };
+    const nov = await prisma.order.create({
+      data: {
+        brandId: brand.id, shopifyId: `gid://shopify/Order/${randomUUID()}`, name: "#NOV", createdAtShop: T("2026-11-23T12:00:00Z"),
+        paidAt: T("2026-11-23T12:00:00Z"), financialStatus: "PAID", subtotalCents: 59_851, totalCents: 60_000, discountCodes: [],
+        shopifyUpdatedAt: T("2026-11-23T12:00:00Z"),
+      },
+    });
+    await prisma.ledgerEntry.createMany({
+      data: [
+        commissionEntry(ids, { amountCents: 50_000, availableAt: T("2026-09-08T12:00:00Z"), createdAt: T("2026-09-01T12:05:00Z") }),
+        commissionEntry({ ...ids, orderId: nov.id }, { amountCents: 5_985, baseCents: 59_851, availableAt: T("2026-11-30T12:00:00Z"), createdAt: T("2026-11-23T12:05:00Z") }),
+        {
+          brandId: brand.id, creatorId: creator.id, type: "OPENING_BALANCE", amountCents: -30_000, availableAt: T("2026-11-18T12:00:00Z"),
+          createdAt: T("2026-11-18T12:00:00Z"), idempotencyKey: `opening:${randomUUID()}`, note: "planilha", createdById: "sa",
+        },
+      ],
+    });
+    const gestao = await userWith("GESTAO", brand.id);
+    const now = T("2026-12-07T12:00:00Z");
+    const st = await creatorStatement(prisma, gestao, creator.id, { now });
+    // Novembro mostra só a comissão dele (antes: 59,85 − 300 = −240,15); o já pago vem por último, numa aba própria.
+    expect(st.months).toEqual([
+      { month: "2026-11", totalCents: 5_985 },
+      { month: "2026-09", totalCents: 50_000 },
+      { month: OPENING_TAB, totalCents: -30_000 },
+    ]);
+    expect(st.lines.map((l) => l.type)).toEqual(["COMMISSION"]);
+    expect(st.balance.totalCents).toBe(25_985); // o saldo não muda
+    const paid = await creatorStatement(prisma, gestao, creator.id, { month: OPENING_TAB, now });
+    expect(paid.lines.map((l) => [l.type, l.amountCents])).toEqual([["OPENING_BALANCE", -30_000]]);
+    expect(statementTabLabel(OPENING_TAB)).toBe("Já pago antes do Creator Club");
+    expect(statementTabLabel("2026-11")).toBe("11/26");
   });
 });

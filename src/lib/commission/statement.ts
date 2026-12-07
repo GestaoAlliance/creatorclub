@@ -21,7 +21,7 @@ export const LEDGER_LABEL: Record<LedgerType, string> = {
   ADJUSTMENT: "Ajuste",
   PRIZE: "Prêmio de campanha",
   PURCHASE: "Compra com o saldo",
-  OPENING_BALANCE: "Saldo de abertura",
+  OPENING_BALANCE: "Já pago antes do Creator Club",
 };
 
 export type StatementLine = {
@@ -93,15 +93,36 @@ export async function readLedger(
 
 export type Ledger = { balance: Balance; lines: StatementLineWithMonth[]; releasedThrough: string | null };
 
-/** Extrato de um mês, com a lista de meses e o total líquido de cada um. */
+/**
+ * D-OPENINGSPLIT: o "já pago antes do Creator Club" (saldo de abertura) fica numa aba própria do extrato, fora dos meses.
+ * Antes ele aparecia no mês em que foi lançado (D-MONTH) e deixava esse mês negativo (ex.: novembro −R$ 1.178,07 com
+ * R$ 90,46 de comissão). Só muda a apresentação: o saldo continua sendo a soma de tudo.
+ */
+export const OPENING_TAB = "ja-pago";
+
+/** Nome da aba do extrato: "11/26" para um mês; o nome do já pago para a aba própria. */
+export function statementTabLabel(key: string): string {
+  return key === OPENING_TAB ? LEDGER_LABEL.OPENING_BALANCE : `${key.slice(5)}/${key.slice(2, 4)}`;
+}
+
+/** Mês do extrato ou a aba do já pago (vinda do endereço). */
+export function isStatementTab(value: string): boolean {
+  return value === OPENING_TAB || isMonthKey(value);
+}
+
+/** Extrato de um mês (ou da aba do já pago), com a lista de meses e o total líquido de cada um. */
 export function statementForMonth(
   ledger: Ledger,
   month: string | undefined,
   fallbackMonth: string,
 ): Statement {
+  const tabOf = (l: StatementLineWithMonth) => (l.type === "OPENING_BALANCE" ? OPENING_TAB : l.month);
   const totals = new Map<string, number>();
-  for (const l of ledger.lines) totals.set(l.month, (totals.get(l.month) ?? 0) + l.amountCents);
+  for (const l of ledger.lines) totals.set(tabOf(l), (totals.get(tabOf(l)) ?? 0) + l.amountCents);
+  const opening = totals.get(OPENING_TAB);
+  totals.delete(OPENING_TAB);
   const months = [...totals.entries()].sort(([a], [b]) => (a < b ? 1 : -1)).map(([m, totalCents]) => ({ month: m, totalCents }));
+  if (opening !== undefined) months.push({ month: OPENING_TAB, totalCents: opening });
   const chosen = month ?? months[0]?.month ?? fallbackMonth;
   return {
     balance: ledger.balance,
@@ -109,7 +130,7 @@ export function statementForMonth(
     months,
     month: chosen,
     lines: ledger.lines
-      .filter((l) => l.month === chosen)
+      .filter((l) => tabOf(l) === chosen)
       .sort((a, b) => (b.orderPaidAt ?? b.createdAt).getTime() - (a.orderPaidAt ?? a.createdAt).getTime())
       .map(({ month: _m, ...l }) => l),
   };
@@ -124,7 +145,7 @@ export async function creatorStatement(
   const creator = await prisma.creator.findUnique({ where: { id: creatorId }, include: { brand: { select: { timezone: true } } } });
   if (!creator) throw new StatementError("Creator não encontrada.");
   if (!actor || !can(actor.grants, "money.view", creator.brandId)) throw new StatementError("Sem permissão.");
-  if (opts.month !== undefined && !isMonthKey(opts.month)) throw new StatementError("Mês inválido.");
+  if (opts.month !== undefined && !isStatementTab(opts.month)) throw new StatementError("Mês inválido.");
   const now = opts.now ?? new Date();
   const [ledger, release] = await Promise.all([readLedger(prisma, creator, now), releaseProgress(prisma, creator.id, now)]);
   return { ...statementForMonth(ledger, opts.month, monthKey(now, creator.brand.timezone)), release };
