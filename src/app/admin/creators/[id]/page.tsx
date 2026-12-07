@@ -26,6 +26,7 @@ import { listSales } from "@/lib/sales/list";
 import { creatorInstagram } from "@/lib/instagram/ranking";
 import { brandHunters, canSeeOrigin, originsFor } from "@/lib/creators/origin";
 import { creatorInsights } from "@/lib/creators/insights";
+import { creatorShipmentHistory } from "@/lib/creators/shipment-history";
 import { GlassLight } from "@/components/ui/glass-light";
 import { CreatorProfileView } from "./view";
 
@@ -71,7 +72,7 @@ export default async function CreatorPage({ params, searchParams }: { params: Pr
   const own = await db().brand.findUniqueOrThrow({ where: { id: p.brandId }, select: { slug: true, timezone: true } });
   const period = await staffPeriod(sp, own.timezone);
   const range = { gte: startOfLocalDay(period.from, own.timezone), lt: startOfLocalDay(nextDayKey(period.to), own.timezone) };
-  const [terms, contract, numbers, timeline, ret, tags, posts, postCampaigns, ig, origin, insights, periodSales, sales] = await Promise.all([
+  const [terms, contract, numbers, timeline, ret, tags, posts, postCampaigns, ig, origin, insights, periodSales, sales, shipHistory] = await Promise.all([
     creatorTermsStatus(db(), p.id, p.brandId),
     creatorContractSignature(db(), p.id),
     // M0.2: números de 30 dias, aguardando pagamento e estornos (só quem vê dinheiro) e a linha do tempo.
@@ -96,6 +97,8 @@ export default async function CreatorPage({ params, searchParams }: { params: Pr
     creatorInsights(db(), actor, p.id, new Date(), range),
     p.adjustments ? creatorPeriodSales(db(), p.id, period, own.timezone) : Promise.resolve(null),
     p.adjustments ? listSales(db(), p.brandId, { creatorId: p.id, from: period.from, to: period.to }, 1, 50) : Promise.resolve(null),
+    // D-SHIPHISTORY: tudo o que já foi enviado para ela, nas marcas que quem olha pode ver.
+    creatorShipmentHistory(db(), actor, p.id),
   ]);
   // Link rastreado que ela divulga (D-LINK), com o domínio desta requisição (o mesmo do portal).
   const h = await headers();
@@ -105,9 +108,9 @@ export default async function CreatorPage({ params, searchParams }: { params: Pr
   const joinLinks = p.canEdit ? (await signupBrands()).filter((b) => !inBrands.has(b.slug)).map((b) => ({ name: b.name, url: `${publicOrigin(h)}/entrar?next=${encodeURIComponent(`/inscricao/${b.slug}`)}` })) : [];
   return (
     <GlassLight className="dash flex flex-col gap-6">
-      <CreatorProfileView p={p} st={st} terms={terms} contract={contract} requestId={randomUUID()} numbers={numbers} timeline={timeline} linkBase={linkBase} mes={mes} ret={ret} tagSuggestions={tags.map((t) => t.name)} posts={posts} postCampaigns={postCampaigns} ig={ig} origin={origin} insights={insights} termination={termination} returning={returning} lock={lock} withdrawBlock={withdrawBlock} joinLinks={joinLinks} today={dayKey(new Date())}
+      <CreatorProfileView p={p} st={st} terms={terms} contract={contract} requestId={randomUUID()} numbers={numbers} timeline={timeline} linkBase={linkBase} mes={mes} ret={ret} tagSuggestions={tags.map((t) => t.name)} posts={posts} postCampaigns={postCampaigns} ig={ig} origin={origin} insights={insights} termination={termination} returning={returning} lock={lock} shipHistory={shipHistory} withdrawBlock={withdrawBlock} joinLinks={joinLinks} today={dayKey(new Date())}
         period={{ key: period.key ?? "", today: dayKey(new Date(), own.timezone), sales: periodSales, orders: sales ? { total: sales.total, rows: sales.rows.map((o) => ({ ...o, createdAt: o.createdAt.toISOString(), paidAt: o.paidAt ? o.paidAt.toISOString() : null })) } : null }}
-        initialTab={sp.aba === "vendas" ? "vendas" : undefined} />
+        initialTab={sp.aba === "vendas" || sp.aba === "envios" ? sp.aba : undefined} />
     </GlassLight>
   );
 }
