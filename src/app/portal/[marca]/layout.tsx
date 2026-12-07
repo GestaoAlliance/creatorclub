@@ -15,6 +15,8 @@ import { AwaitingContractGate } from "@/components/portal/awaiting-contract";
 import { awaitingContract } from "@/lib/autentique/applications";
 import { ReturnedGate } from "@/components/portal/returned-gate";
 import { returnedPending } from "@/lib/onboarding/return";
+import { LockGate } from "@/components/portal/lock-gate";
+import { contractLock } from "@/lib/contracts/lock";
 import { unreadCount } from "@/lib/notifications/notify";
 import { loginBrand } from "@/lib/brands/assets";
 
@@ -79,6 +81,15 @@ export default async function PortalLayout({ children, params }: { children: Rea
     return (
       <PortalShell ctx={ctx} unread={unread} endedAt={endedAt}>
         <ContractGate marca={ctx.brand.slug} brandName={ctx.brand.name} contract={contract} />
+      </PortalShell>
+    );
+  }
+  // D-SIGNLOCK: sem a própria assinatura em nenhum contrato: só o aviso para assinar (libera sozinho na assinatura).
+  const lock = ctx.viewAs ? null : await contractLock(db(), ctx.creatorId);
+  if (lock) {
+    return (
+      <PortalShell ctx={ctx} unread={unread} endedAt={endedAt}>
+        <LockGate brandName={ctx.brand.name} lock={lock} />
       </PortalShell>
     );
   }

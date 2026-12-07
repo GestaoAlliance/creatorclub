@@ -143,6 +143,8 @@ export async function listCreators(prisma: PrismaClient, actor: Actor | null, br
       coupon: c.couponAssignments.find((a) => a.coupon.kind === "CREATOR")?.coupon.code ?? c.couponAssignments[0]?.coupon.code ?? null,
       // D-COUPONSIMPLE: ativa sem cupom de creator (aviso e filtro "Sem cupom" em Creators; antes era um quadro de Cupons).
       noCreatorCoupon: !c.couponAssignments.some((a) => a.coupon.kind === "CREATOR"),
+      // D-SIGNLOCK: portal bloqueado até ela assinar um contrato.
+      contractLocked: c.contractLockAt !== null,
       stats: money ? (({ lastPaidAt: _, ...v }) => ({ ...v, commissionCents: commissionBy.get(c.id) ?? 0 }))(stats.get(c.id) ?? empty()) : null,
       pendings: creatorPendings({
         status: c.status,

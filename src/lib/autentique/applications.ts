@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { releaseSignedLocks } from "@/lib/contracts/lock";
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
   addMonthsToDay,
@@ -417,6 +418,8 @@ export async function checkContracts(prisma: PrismaClient, brandId: string, deps
       await prisma.contractRequest.updateMany({ where: { creatorId: c.id, status: "SIGNED" }, data: { lastError: msg.slice(0, 300) } });
     }
   }
+  // D-SIGNLOCK: contrato assinado libera quem estava bloqueada até assinar.
+  if (out.signed) await releaseSignedLocks(prisma, { brandId, ...(deps.creatorId ? { creatorId: deps.creatorId } : {}) });
   return out;
 }
 

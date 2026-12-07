@@ -13,6 +13,7 @@ import { TeamError } from "@/lib/team/invites";
 import { inviteCreatorsInBulk, type BulkInviteResult } from "@/lib/team/creator-invites";
 import { ApplicationError } from "@/lib/onboarding/applications";
 import { returnResultText, returnToApplications } from "@/lib/onboarding/return";
+import { ContractLockError, lockResultText, lockUntilSigned } from "@/lib/contracts/lock";
 
 export type BulkInviteState = { results?: BulkInviteResult[]; error?: string } | undefined;
 
@@ -88,6 +89,21 @@ export async function bulkReturnAction(creatorIds: string[]): Promise<BulkResult
     return returnResultText(r.returned.length, r.skipped);
   } catch (error) {
     if (error instanceof ApplicationError) return { error: error.message };
+    throw error;
+  }
+}
+
+/** D-SIGNLOCK: as marcadas sem a própria assinatura em nenhum contrato ficam com o portal bloqueado até assinar. */
+export async function bulkLockAction(creatorIds: string[]): Promise<BulkResult> {
+  const actor = await currentActor();
+  const { brand } = actor ? await staffContext(actor) : { brand: null };
+  if (!actor || !brand) return { error: "Sem permissão." };
+  try {
+    const r = await lockUntilSigned(db(), actor, creatorIds);
+    revalidatePath("/admin/creators");
+    return lockResultText(r.locked.length, r.skipped);
+  } catch (error) {
+    if (error instanceof ContractLockError) return { error: error.message };
     throw error;
   }
 }

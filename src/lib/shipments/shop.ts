@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { assertNotLocked } from "@/lib/contracts/lock";
 import { creatorPriceCents, formatBRL, productPhoto, validateShopItems } from "@/domain";
 import { creatorBalance } from "@/lib/commission/release";
 import type { PortalContext } from "@/lib/portal/context";
@@ -50,6 +51,7 @@ export async function buyWithBalance(
 ): Promise<string> {
   if (ctx.viewAs) throw new ShipmentError("Visualização da equipe: nada é comprado em nome da creator.");
   if (ctx.ugcOnly) throw new ShipmentError("A loja com o saldo é para influencers e prescritores.");
+  await assertNotLocked(prisma, ctx.creatorId, ShipmentError); // D-SIGNLOCK
   let chosen: { productId: string; quantity: number }[];
   try {
     chosen = validateShopItems(items);

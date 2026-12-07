@@ -24,6 +24,7 @@ import { addCreatorTag, removeCreatorTag, TagError } from "@/lib/creators/tags";
 import { archiveCreator, ArchiveError, unarchiveCreator } from "@/lib/creators/archive";
 import { ApplicationError } from "@/lib/onboarding/applications";
 import { returnResultText, returnToApplications } from "@/lib/onboarding/return";
+import { ContractLockError, lockResultText, lockUntilSigned, unlockContract } from "@/lib/contracts/lock";
 import { OriginError, setCreatorOrigin } from "@/lib/creators/origin";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { assertCanAttach, assertUploadId, attachAndRelease, CONTRACT_BUCKET, ContractFileError, contractFilePath, MAX_CONTRACT_BYTES } from "@/lib/contracts/attachment";
@@ -340,4 +341,35 @@ export async function returnAction(_p: State, form: FormData): Promise<State> {
     if (error instanceof ApplicationError) return { error: error.message };
     throw error;
   }
+}
+
+/** D-SIGNLOCK: bloqueia o portal até ela assinar um contrato (libera sozinho na assinatura). */
+export async function lockAction(_p: State, form: FormData): Promise<State> {
+  const id = String(form.get("creatorId") ?? "");
+  try {
+    const r = await lockUntilSigned(db(), await currentActor(), [id]);
+    revalidatePath(`/admin/creators/${id}`);
+    return lockResultText(r.locked.length, r.skipped);
+  } catch (error) {
+    if (error instanceof ContractLockError) return { error: error.message };
+    throw error;
+  }
+}
+
+/** D-SIGNLOCK: a Gestão libera na mão (ex.: contrato assinado fora do Autentique). */
+export async function unlockAction(_p: State, form: FormData): Promise<State> {
+  const id = String(form.get("creatorId") ?? "");
+  try {
+    await unlockContract(db(), await currentActor(), id);
+    revalidatePath(`/admin/creators/${id}`);
+    return { ok: "Acesso liberado." };
+  } catch (error) {
+    if (error instanceof ContractLockError) return { error: error.message };
+    throw error;
+  }
+}
+
+/** D-SIGNLOCK: o mesmo botão da ficha bloqueia ou libera (campo `mode`). */
+export async function lockToggleAction(p: State, form: FormData): Promise<State> {
+  return form.get("mode") === "unlock" ? unlockAction(p, form) : lockAction(p, form);
 }

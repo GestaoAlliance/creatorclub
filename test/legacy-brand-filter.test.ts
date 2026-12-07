@@ -23,7 +23,7 @@ describe("filtro de marca dos contratos antigos (D-LEGACYCONTRACT)", () => {
   });
 });
 
-describe("contrato antigo vale com a creator e a marca (D-LEGACYCONTRACT)", () => {
+describe("contrato antigo vale com a assinatura da creator (D-LEGACYCONTRACT, D-SIGNLOCK)", () => {
   it("e-mail da marca: domínio da loja ou a conta do Autentique", async () => {
     const { brandEmail } = await import("@/lib/autentique/legacy-import");
     expect(brandEmail("financeiro@botanikabrasil.com.br", "https://botanikabrasil.com.br", null)).toBe(true);
@@ -31,20 +31,34 @@ describe("contrato antigo vale com a creator e a marca (D-LEGACYCONTRACT)", () =
     expect(brandEmail("contadorguilherme@gmail.com", "https://botanikabrasil.com.br", "creators.botanikabrasil@gmail.com")).toBe(false);
   });
 
-  it("creator e marca assinaram: vale, mesmo com o contador aguardando e e-mail com falha", async () => {
+  it("vale com a assinatura da creator; a da empresa pode vir depois (D-SIGNLOCK)", async () => {
     const { legacySigned } = await import("@/lib/autentique/legacy-import");
     const isCreator = (e: string) => e === "aninha@gmail.com";
-    const isBrand = (e: string) => e.endsWith("@botanikabrasil.com.br");
     const anna = [
       { email: "aninha@gmail.com", signedAt: "2026-07-17 15:55:00" },
       { email: "financeiro@botanikabrasil.com.br", signedAt: "2026-10-23 10:01:00" },
       { email: "contadorguilherme@gmail.com", signedAt: null },
       { email: "df16@gtconbtasil.com.br", signedAt: null },
     ];
-    expect(legacySigned(anna, isCreator, isBrand)).toEqual({ ok: true, signedAt: "2026-10-23 10:01:00" });
-    expect(legacySigned(anna.map((s) => (s.email.includes("financeiro") ? { ...s, signedAt: null } : s)), isCreator, isBrand).ok).toBe(false); // falta a marca
-    expect(legacySigned(anna.map((s) => (s.email.startsWith("aninha") ? { ...s, signedAt: null } : s)), isCreator, isBrand).ok).toBe(false); // falta a creator
-    expect(legacySigned([{ email: "aninha@gmail.com", signedAt: "2026-07-17 15:55:00" }], isCreator, isBrand).ok).toBe(true); // sem ninguém da marca
+    expect(legacySigned(anna, isCreator)).toEqual({ ok: true, signedAt: "2026-07-17 15:55:00" });
+    expect(legacySigned(anna.map((s) => (s.email.includes("financeiro") ? { ...s, signedAt: null } : s)), isCreator).ok).toBe(true); // falta a marca: vale
+    expect(legacySigned(anna.map((s) => (s.email.startsWith("aninha") ? { ...s, signedAt: null } : s)), isCreator).ok).toBe(false); // falta a creator
+  });
+
+  it("quem assina pela empresa nunca é a creator (D-SIGNLOCK)", async () => {
+    const { companySigner } = await import("@/lib/autentique/legacy-import");
+    expect(companySigner({ name: "Sigismundo Ramos", email: "sigis@gmail.com" })).toBe(true);
+    expect(companySigner({ name: "Vanessa S Ferreira", email: "v@gmail.com" })).toBe(true);
+    expect(companySigner({ name: "Guilherme", email: "contadorguilherme@gmail.com" })).toBe(true);
+    expect(companySigner({ name: "Gestão de Creators", email: "creators@gmail.com" })).toBe(true);
+    expect(companySigner({ name: "Ana Paula Souza", email: "ana@gmail.com" })).toBe(false);
+  });
+
+  it("distrato não é contrato (D-SIGNLOCK)", async () => {
+    const { isTerminationDocument } = await import("@/lib/contracts/lock");
+    expect(isTerminationDocument("Distrato - Juliana Rosa")).toBe(true);
+    expect(isTerminationDocument("DISTRATO PARCERIA")).toBe(true);
+    expect(isTerminationDocument("Contrato Osvaldo Santos")).toBe(false);
   });
 });
 

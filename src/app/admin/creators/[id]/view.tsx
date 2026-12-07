@@ -19,7 +19,7 @@ import { STATUS_LABEL, type creatorProfile } from "@/lib/creators/profile";
 import type { creatorTermsStatus } from "@/lib/terms/terms";
 import type { creatorContractSignature } from "@/lib/contracts/sign";
 import { CONTRACT_KIND_LABEL, type ContractKind } from "@/domain";
-import { CategoriesForm, PricingEditor, AdjustForm, ChecklistForm, ContactForm, CouponCreateForm, InviteButton, NoteForm, RateChangeForm, RateFixForm, ReviewedButton, StatusForm, ArchiveForm, ReturnForm, TerminationForm, type TerminationInfo, TagsEditor, ProfileForm } from "./forms";
+import { CategoriesForm, PricingEditor, AdjustForm, ChecklistForm, ContactForm, CouponCreateForm, InviteButton, NoteForm, RateChangeForm, RateFixForm, ReviewedButton, StatusForm, ArchiveForm, ReturnForm, LockForm, TerminationForm, type TerminationInfo, TagsEditor, ProfileForm } from "./forms";
 import { AccessBox, NewAccessBox } from "@/components/staff/access-box";
 import { PostForm, PostList } from "@/components/posts";
 import type { PostWithSales } from "@/lib/posts/posts";
@@ -145,7 +145,7 @@ function AccessCard({ p, joinLinks = [] }: { p: Profile; joinLinks?: { name: str
 }
 
 /** Ficha da creator (E4.4) no visual do sistema (D-DESIGNALL). Só exibe; os dados vêm da página. */
-export function CreatorProfileView({ p, st, terms, contract, requestId, numbers, timeline, linkBase, mes, ret = null, period = null, initialTab, tagSuggestions = [], posts = [], postCampaigns = [], today = "", ig = null, origin = null, insights = null, termination = null, returning = null, withdrawBlock = null, joinLinks = [] }: { returning?: { blocker: string | null; pendingSince: Date | null } | null; joinLinks?: { name: string; url: string }[]; withdrawBlock?: WithdrawBlock | null; termination?: TerminationInfo | null; insights?: CreatorInsights | null; origin?: { origin: Origin; hunters: { id: string; name: string }[] } | null; ig?: Parameters<typeof InstagramCard>[0]["ig"] | null; posts?: PostWithSales[]; postCampaigns?: { id: string; name: string }[]; today?: string; tagSuggestions?: string[]; mes?: string | undefined; ret?: CreatorReturn | null; period?: FilePeriod | null; initialTab?: string | undefined; p: Profile; st: Statement | null; terms: Terms; contract: ContractSig; requestId: string; numbers: Numbers | null; timeline: TimelineEvent[]; linkBase: string }) {
+export function CreatorProfileView({ p, st, terms, contract, requestId, numbers, timeline, linkBase, mes, ret = null, period = null, initialTab, tagSuggestions = [], posts = [], postCampaigns = [], today = "", ig = null, origin = null, insights = null, termination = null, returning = null, lock = null, withdrawBlock = null, joinLinks = [] }: { returning?: { blocker: string | null; pendingSince: Date | null } | null; lock?: { lockedSince: Date | null; blocker: string | null } | null; joinLinks?: { name: string; url: string }[]; withdrawBlock?: WithdrawBlock | null; termination?: TerminationInfo | null; insights?: CreatorInsights | null; origin?: { origin: Origin; hunters: { id: string; name: string }[] } | null; ig?: Parameters<typeof InstagramCard>[0]["ig"] | null; posts?: PostWithSales[]; postCampaigns?: { id: string; name: string }[]; today?: string; tagSuggestions?: string[]; mes?: string | undefined; ret?: CreatorReturn | null; period?: FilePeriod | null; initialTab?: string | undefined; p: Profile; st: Statement | null; terms: Terms; contract: ContractSig; requestId: string; numbers: Numbers | null; timeline: TimelineEvent[]; linkBase: string }) {
   // Só UGC (D-UGCPORTAL): sem comissão nem saque, então saldo, taxa, extrato, ajustes, termo e conferência somem.
   const ugcOnly = isUgcOnly(p.categories);
   const mainCoupon = p.coupons.find((x) => !x.until && x.kind === "CREATOR") ?? p.coupons.find((x) => !x.until) ?? null;
@@ -573,6 +573,7 @@ export function CreatorProfileView({ p, st, terms, contract, requestId, numbers,
               {!p.archivedAt && <StatusForm creatorId={p.id} status={p.status} labels={STATUS_LABEL} />}
               {!p.archivedAt && <CategoriesForm creatorId={p.id} categories={p.categories} />}
               {!p.archivedAt && (termination || p.status !== "DEACTIVATED") && <TerminationForm creatorId={p.id} today={today} t={termination} />}
+              {lock && (lock.lockedSince || !lock.blocker) && <LockForm creatorId={p.id} lockedSince={lock.lockedSince} />}
               {returning && (returning.pendingSince || !returning.blocker) && <ReturnForm creatorId={p.id} pendingSince={returning.pendingSince} />}
               <ArchiveForm creatorId={p.id} archived={p.archivedAt !== null} />
             </Card>

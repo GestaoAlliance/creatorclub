@@ -2,7 +2,7 @@
 
 import { Tag as TagIcon, X } from "lucide-react";
 import { useActionState, useEffect, useState } from "react";
-import { pricingAction, adjustAction, checklistAction, contactAction, couponCreateAction, inviteAction, categoriesAction, rateAction, rateFixAction, reviewedAction, statusAction, ugcGoalAction, ugcVideoAction, ugcVideoRemoveAction, type State, noteAction, addTagAction, removeTagAction, profileAction, archiveAction, returnAction, terminationAction } from "./actions";
+import { pricingAction, adjustAction, checklistAction, contactAction, couponCreateAction, inviteAction, categoriesAction, rateAction, rateFixAction, reviewedAction, statusAction, ugcGoalAction, ugcVideoAction, ugcVideoRemoveAction, type State, noteAction, addTagAction, removeTagAction, profileAction, archiveAction, returnAction, terminationAction, lockToggleAction } from "./actions";
 
 import { Msg } from "@/components/ui/msg";
 import { CREATOR_CATEGORIES, CREATOR_CATEGORY_LABEL, NICHES } from "@/domain";
@@ -470,6 +470,36 @@ export function ReturnForm({ creatorId, pendingSince }: { creatorId: string; pen
           </p>
           <div className="flex gap-2">
             <button className={ui.btnSm} disabled={pending}>{pending ? "Voltando…" : "Sim, voltar para Candidatas"}</button>
+            <button type="button" className={ui.ghostSm} onClick={() => setConfirm(false)}>Cancelar</button>
+          </div>
+        </>
+      )}
+      <Msg state={state} />
+    </form>
+  );
+}
+
+/** D-SIGNLOCK: bloquear até assinar (pede confirmação) ou, bloqueada, desde quando e o botão de liberar na mão. */
+export function LockForm({ creatorId, lockedSince }: { creatorId: string; lockedSince: Date | null }) {
+  const [state, action, pending] = useActionState(lockToggleAction, undefined);
+  const [confirm, setConfirm] = useState(false);
+  const day = lockedSince?.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+  return (
+    <form action={action} className="flex flex-col gap-2">
+      <input type="hidden" name="creatorId" value={creatorId} />
+      <input type="hidden" name="mode" value={lockedSince ? "unlock" : "lock"} />
+      {lockedSince && <p className={ui.hint}>Portal bloqueado desde {day} até ela assinar um contrato. Libera sozinho quando a assinatura dela entra (portal ou Autentique).</p>}
+      {!confirm ? (
+        <button type="button" className={`${ui.ghostSm} self-start`} onClick={() => setConfirm(true)}>{lockedSince ? "Liberar agora" : "Bloquear até assinar o contrato"}</button>
+      ) : (
+        <>
+          <p className={ui.hint}>
+            {lockedSince
+              ? "Libera o portal sem esperar a assinatura (ex.: contrato assinado fora do Autentique). Nenhuma mensagem sai para ela."
+              : "Ela só vê no portal o aviso para assinar, com o link do contrato se ele já foi enviado. Comissão, saldo e cupom continuam iguais; kit, loja com o saldo e saque esperam a assinatura. Nenhuma mensagem sai para ela."}
+          </p>
+          <div className="flex gap-2">
+            <button className={ui.btnSm} disabled={pending}>{pending ? "Salvando…" : lockedSince ? "Sim, liberar" : "Sim, bloquear"}</button>
             <button type="button" className={ui.ghostSm} onClick={() => setConfirm(false)}>Cancelar</button>
           </div>
         </>

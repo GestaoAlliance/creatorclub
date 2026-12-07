@@ -324,6 +324,26 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-429 — 2026-12-07 — Portal bloqueado até a creator assinar o contrato (D-SIGNLOCK)
+
+- Pedido do responsável (lista da Fátima): creator ativa sem a própria assinatura em nenhum contrato fica com o portal
+  bloqueado até assinar. Vale só a assinatura dela (portal, Autentique pelo Creator Club ou contrato antigo do
+  Autentique); as da empresa (Sigismundo, Vanessa, Guilherme, "Gestão de Creators") não contam; distrato não é contrato.
+- `src/lib/contracts/lock.ts`: `lockUntilSigned` (ficha: "Bloquear até assinar o contrato"; lista: ação em grupo
+  "Bloquear" e filtro "Bloqueadas"), `unlockContract` ("Liberar agora"), `releaseSignedLocks` (libera sozinho: worker,
+  checagem do Autentique, assinatura no portal, varredura dos contratos antigos e ao abrir o portal).
+- Portal: tela "Assine o seu contrato para continuar" com o link de assinatura, quando houver. Comissão, saldo e cupom
+  seguem iguais; kit, loja com o saldo e saque recusam no servidor. Nenhuma mensagem sai para a creator.
+- Contratos antigos (D-LEGACYCONTRACT): passam a valer com a assinatura da creator, mesmo sem a da empresa; distrato fica de fora.
+- Linha do tempo: bloqueio e liberação (pela assinatura ou pela equipe).
+- Migração `20261221090000_contract_lock`: `contractLockAt`/`contractLockById` e a trava `Creator_contract_lock_by`
+  (testada pelo nome).
+- Testes: `test/legacy-brand-filter.test.ts`, `test/integration/contract-lock.test.ts`. typecheck, 452 unitários e 407
+  de integração passando; `migrate diff` vazio.
+- Produção (depois do merge, com o OK do responsável): varrer de novo os contratos antigos da Botanika, conferir a lista
+  e bloquear as 28 ativas que ainda não assinaram; das 16 do CP-428, 14 estão nesta lista e seguem pelo bloqueio, não
+  pela volta para Candidatas.
+
 ### CP-428 — 2026-12-07 — Voltar para Candidatas quem entrou sem contrato (D-RETURNAPP)
 
 - Pedido da Fátima: quem entrou como ativa sem contrato, sem cupom de creator, sem venda e sem envio volta para Candidatas

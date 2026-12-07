@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ChevronRight, Download, FileWarning, KeyRound, Search, SlidersHorizontal, X } from "lucide-react";
+import { AlertTriangle, ChevronRight, Download, FileWarning, KeyRound, Lock, Search, SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CopyButton } from "@/components/portal/copy-button";
@@ -39,6 +39,8 @@ export type Row = {
   coupon: string | null;
   /** D-COUPONSIMPLE: sem cupom de creator (fora quem ainda espera o contrato). */
   noCreatorCoupon: boolean;
+  /** D-SIGNLOCK: portal bloqueado até assinar o contrato. */
+  contractLocked: boolean;
   /** D-CREATORLIST + D-PERIODPICK: o período escolhido (sales30Cents), o anterior do mesmo tamanho, a comissão do
    * período e as 12 semanas (só para quem vê dinheiro). */
   stats: { salesCents: number; orders: number; sales30Cents: number; prev30Cents: number; commissionCents: number; weeks: number[] } | null;
@@ -51,7 +53,7 @@ export type Row = {
 
 type Situation = "ACTIVE" | "INACTIVE" | "DEACTIVATED";
 /** Quadros do topo (D-CREATORLIST); "idle60" só vem de link antigo (`?semvenda=1`). */
-type Segment = "" | "selling" | "stopped" | "never" | "noPortal" | "pending" | "contract" | "idle60" | "noCoupon";
+type Segment = "" | "selling" | "stopped" | "never" | "noPortal" | "pending" | "contract" | "idle60" | "noCoupon" | "locked";
 type Sort = "sales30" | "sales" | "last" | "name" | "joined";
 
 const norm = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
@@ -82,12 +84,14 @@ const SEGMENTS: { id: Exclude<Segment, "" | "idle60">; label: string; hint: stri
 const IDLE60 = { label: "Sem vender há 60 dias", test: (r: Row) => r.idle?.idle === true };
 /** D-COUPONSIMPLE: filtro "Sem cupom" (`?filtro=semcupom`), aberto pelo aviso acima da lista. */
 const NOCOUPON = { label: "Sem cupom de creator", test: (r: Row) => r.noCreatorCoupon };
+/** D-SIGNLOCK: filtro "Bloqueadas" (`?filtro=bloqueadas`), aberto pelo aviso acima da lista. */
+const LOCKED = { label: "Bloqueadas até assinar", test: (r: Row) => r.contractLocked };
 
 export type ListInit = { q?: string; situation?: string; segment?: string; category?: CategoryFilter; tag?: string; origin?: string; uf?: string; sort?: string };
 
 /** Lê o endereço (filtros guardados; links do Início e da aba Origem continuam funcionando). */
 function initial(p: ListInit, money: boolean) {
-  const seg = SEGMENTS.find((s) => s.param === p.segment)?.id ?? (p.segment === "semvenda" ? "idle60" : p.segment === "semcupom" ? "noCoupon" : "");
+  const seg = SEGMENTS.find((s) => s.param === p.segment)?.id ?? (p.segment === "semvenda" ? "idle60" : p.segment === "semcupom" ? "noCoupon" : p.segment === "bloqueadas" ? "locked" : "");
   return {
     q: p.q ?? "",
     situation: SITUATIONS.find((s) => s.param === p.situation)?.id ?? "ACTIVE",
@@ -129,7 +133,7 @@ export function CreatorList(p: { period: { key: string; label: string; phrase: s
     const sp = new URLSearchParams();
     if (q.trim()) sp.set("q", q.trim());
     if (situation !== "ACTIVE") sp.set("situacao", SITUATIONS.find((s) => s.id === situation)!.param);
-    if (segment) sp.set("filtro", segment === "idle60" ? "semvenda" : segment === "noCoupon" ? "semcupom" : SEGMENTS.find((s) => s.id === segment)!.param);
+    if (segment) sp.set("filtro", segment === "idle60" ? "semvenda" : segment === "noCoupon" ? "semcupom" : segment === "locked" ? "bloqueadas" : SEGMENTS.find((s) => s.id === segment)!.param);
     if (category) sp.set("categoria", category);
     if (tag) sp.set("tag", tag);
     if (uf) sp.set("uf", uf);
@@ -168,9 +172,10 @@ export function CreatorList(p: { period: { key: string; label: string; phrase: s
   const inSituation = useMemo(() => rows.filter((r) => r.status === situation), [rows, situation]);
   const inCategory = useMemo(() => inSituation.filter((r) => matchesCategory(r.categories, category)), [inSituation, category]);
   const noCouponCount = useMemo(() => rows.filter((r) => r.status === "ACTIVE" && r.noCreatorCoupon).length, [rows]);
+  const lockedCount = useMemo(() => rows.filter((r) => r.status === "ACTIVE" && r.contractLocked).length, [rows]);
 
   const shown = useMemo(() => {
-    const segTest = segment === "idle60" ? IDLE60.test : segment === "noCoupon" ? NOCOUPON.test : (SEGMENTS.find((s) => s.id === segment)?.test ?? (() => true));
+    const segTest = segment === "idle60" ? IDLE60.test : segment === "noCoupon" ? NOCOUPON.test : segment === "locked" ? LOCKED.test : (SEGMENTS.find((s) => s.id === segment)?.test ?? (() => true));
     const words = norm(q).split(/\s+/).filter(Boolean);
     const digits = q.replace(/\D/g, "");
     const list = inCategory.filter((r) => {
@@ -317,6 +322,15 @@ export function CreatorList(p: { period: { key: string; label: string; phrase: s
         </button>
       )}
 
+      {/* D-SIGNLOCK: ativas com o portal bloqueado até assinar o contrato (liberam sozinhas na assinatura). */}
+      {situation === "ACTIVE" && segment !== "locked" && lockedCount > 0 && (
+        <button type="button" onClick={() => setSegment("locked")} className="flex items-center gap-2 rounded-2xl border border-stone-300/60 bg-white/50 px-4 py-2.5 text-left text-sm text-stone-800 hover:bg-white/80 dark:border-white/10 dark:bg-white/5 dark:text-stone-100">
+          <Lock className="size-4 shrink-0" />
+          <span><strong className="tabular-nums">{lockedCount}</strong> {lockedCount === 1 ? "bloqueada" : "bloqueadas"} até assinar o contrato: o portal libera sozinho quando a assinatura entra.</span>
+          <span className="ml-auto shrink-0 font-semibold underline">Ver</span>
+        </button>
+      )}
+
       {/* Busca e filtros. */}
       <section className="glass flex flex-col gap-3 rounded-3xl p-3 md:p-4" data-tour="cr-filtros">
         <div className="flex flex-wrap items-center gap-2">
@@ -372,6 +386,7 @@ export function CreatorList(p: { period: { key: string; label: string; phrase: s
           <span>
             <strong className="tabular-nums text-stone-800 dark:text-stone-100">{shown.length}</strong> de {inSituation.length} {SITUATIONS[sitIndex]!.label.toLowerCase()}
           </span>
+          {segment === "locked" && <button type="button" onClick={() => setSegment("")} className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 font-medium text-amber-900 dark:text-amber-200">{LOCKED.label} <X className="size-3" /></button>}
           {segment === "noCoupon" && <button type="button" onClick={() => setSegment("")} className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 font-medium text-amber-900 dark:text-amber-200">{NOCOUPON.label} <X className="size-3" /></button>}
           {segment === "idle60" && <button type="button" onClick={() => setSegment("")} className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 font-medium text-amber-900 dark:text-amber-200">{IDLE60.label} <X className="size-3" /></button>}
           {money && total > 0 && <span>Concentração: a maior faz {share(1)}% das vendas · as 3 maiores, {share(3)}%</span>}
@@ -521,9 +536,10 @@ export function CreatorList(p: { period: { key: string; label: string; phrase: s
 function Signals({ c, className = "" }: { c: Row; className?: string }) {
   const pend = c.pendings.filter((x) => !x.startsWith("contrato"));
   const ugc = c.ugcCycle && c.status !== "DEACTIVATED" ? c.ugcCycle : null;
-  if (c.hasLogin && !pend.length && c.contract.status !== "EXPIRING" && c.contract.status !== "EXPIRED" && !ugc && !c.tags.length) return null;
+  if (!c.contractLocked && c.hasLogin && !pend.length && c.contract.status !== "EXPIRING" && c.contract.status !== "EXPIRED" && !ugc && !c.tags.length) return null;
   return (
     <div className={`flex flex-wrap items-center gap-1 ${className}`}>
+      {c.contractLocked && <span title="Portal bloqueado até ela assinar o contrato" className="inline-flex items-center gap-1 rounded-full bg-stone-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-stone-800 dark:text-stone-200"><Lock className="size-2.5" />bloqueada até assinar</span>}
       {!c.hasLogin && <span title="Ainda não entra no portal" className="inline-flex items-center gap-1 rounded-full bg-sky-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800 dark:text-sky-300"><KeyRound className="size-2.5" />sem acesso</span>}
       {pend.map((x) => <span key={x} className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 dark:text-amber-200"><AlertTriangle className="size-2.5" />{x}</span>)}
       {c.contract.status === "EXPIRING" && <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 dark:text-amber-200"><FileWarning className="size-2.5" />contrato vence em {c.contract.daysLeft}d</span>}
