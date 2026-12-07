@@ -324,6 +324,20 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-432 — 2026-12-07 — "Novo envio" pergunta se é o kit de boas-vindas (D-TEAMWELCOME) + correção da Revita
+
+- Achado na conferência da lista da Revita (CP-431): 12 creators receberam o produto por um "Novo envio" da equipe que
+  não ficou ligado ao kit de boas-vindas; o kit continuava no portal e algumas pediram de novo (recusas "já foi
+  solicitado", "já foi enviado").
+- Correção em produção, com o OK do responsável: o kit de boas-vindas das 12 (Aila, Erika, Hellen, Kamily, Kauany,
+  Larissa, Lorena, Merihellem, Mirla, Rafaela, Rayane, Stênia) foi ligado ao envio que cada uma recebeu (auditoria
+  `kit.linked_to_shipment`); o da Naiana (nenhum envio da Revita, duas recusas "já tem pelo TikTok") fechou como recebido
+  fora, TikTok Shop, data não informada (auditoria `kit.received_elsewhere`). Nenhuma mensagem enviada. Revita ficou com
+  12 kits de boas-vindas esperando a escolha (todas sem nenhum envio).
+- Envios, "Novo envio": quando a creator escolhida ainda tem o kit de boas-vindas para escolher, aparece a pergunta
+  obrigatória "Este envio é o kit de boas-vindas dela?". Sim: o kit fecha nesse envio e sai do portal. Não: o kit continua.
+- Testes: `test/integration/team-welcome.test.ts`. typecheck, 452 unitários e 412 de integração passando.
+
 ### CP-431 — 2026-12-07 — "Ela já recebeu fora do Creator Club" ao recusar o kit de boas-vindas (D-RECEIVEDELSEWHERE)
 
 - Pedido do responsável: a Revita não tem planilha de envios; creators que já receberam os produtos por fora (ex.: TikTok

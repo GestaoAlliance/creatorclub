@@ -34,6 +34,8 @@ export async function createShipmentAction(_prev: ActionState, form: FormData): 
         creatorId: String(form.get("creatorId") ?? ""),
         items,
         note: String(form.get("note") ?? ""),
+        // D-TEAMWELCOME: só vem quando ela tem kit de boas-vindas esperando (pergunta obrigatória no formulário).
+        welcome: form.get("welcome") === "sim",
         // D-SHIPANYONE: só vem quando a creator não tem endereço (campos abertos no formulário).
         address: form.has("zip")
           ? (Object.fromEntries(["zip", "street", "number", "complement", "district", "city", "state"].map((k) => [k, String(form.get(k) ?? "")])) as AddressInput)
