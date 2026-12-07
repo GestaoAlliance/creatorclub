@@ -1,14 +1,14 @@
 "use client";
 
-import { Download, KeyRound, MessageCircle, Tag, Undo2, X } from "lucide-react";
+import { Download, KeyRound, Lock, MessageCircle, Tag, Undo2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ui } from "@/components/ui/styles";
 import { fillMessage, TEAM_MESSAGE_MAX } from "@/domain";
-import { bulkInviteAction, bulkMessageAction, bulkReturnAction, bulkTagAction, type BulkInviteState, type BulkResult } from "./actions";
+import { bulkInviteAction, bulkLockAction, bulkMessageAction, bulkReturnAction, bulkTagAction, type BulkInviteState, type BulkResult } from "./actions";
 import type { Row } from "./list";
 
-type Panel = "" | "message" | "tag" | "invite" | "return";
+type Panel = "" | "message" | "tag" | "invite" | "return" | "lock";
 
 /** D-REPORTS: baixa a ficha completa das marcadas em Excel (cada bloco conforme a permissão de quem baixa). */
 function download(rows: Row[]) {
@@ -19,7 +19,8 @@ function download(rows: Row[]) {
 
 /**
  * Barra das ações em grupo (D-CREATORLIST): aparece embaixo quando há creators marcadas. Mensagem (D-BULKMSG), tag,
- * convite de acesso ao portal (só para quem ainda não tem), volta para Candidatas (D-RETURNAPP) e planilha.
+ * convite de acesso ao portal (só para quem ainda não tem), volta para Candidatas (D-RETURNAPP), bloqueio até assinar
+ * o contrato (D-SIGNLOCK) e planilha.
  */
 export function BulkBar({ picked, onClear, tags, brandSlug, onInvites }: { picked: Row[]; onClear: () => void; tags: { id: string; name: string }[]; brandSlug: string; onInvites: (s: BulkInviteState) => void }) {
   const router = useRouter();
@@ -161,6 +162,22 @@ export function BulkBar({ picked, onClear, tags, brandSlug, onInvites }: { picke
             </div>
           </div>
         )}
+        {panel === "lock" && (
+          <div className="flex flex-col gap-2 px-2 pt-2 text-sm">
+            <p className="font-semibold">Bloquear {picked.length} até assinar o contrato</p>
+            <p className={ui.hint}>
+              Para quem ainda não assinou nenhum contrato (vale só a assinatura dela; a da empresa pode vir depois). No portal ela só vê o aviso para
+              assinar, com o link se o contrato já foi enviado. Comissão, saldo e cupom continuam iguais; kit, loja com o saldo e saque esperam. O
+              acesso volta sozinho quando a assinatura dela entra. Nenhuma mensagem sai para ela. Quem já assinou fica de fora, com o motivo.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setPanel("")} className={ui.ghostSm}>Cancelar</button>
+              <button type="button" disabled={busy} onClick={() => void run(() => bulkLockAction(ids))} className={ui.btnSm}>
+                {busy ? "Bloqueando…" : `Bloquear ${picked.length}`}
+              </button>
+            </div>
+          </div>
+        )}
         {result && <p role={result.error ? "alert" : "status"} className={`px-3 text-sm ${result.error ? "text-red-700 dark:text-red-400" : "text-emerald-700 dark:text-emerald-300"}`}>{result.error ?? result.ok}</p>}
         <div className="flex items-center gap-1">
           <span className="flex items-center gap-2 pl-3 pr-2 text-sm">
@@ -172,6 +189,7 @@ export function BulkBar({ picked, onClear, tags, brandSlug, onInvites }: { picke
             {tab("tag", "Tag", Tag)}
             {tab("invite", "Convite", KeyRound)}
             {tab("return", "Candidatas", Undo2)}
+            {tab("lock", "Bloquear", Lock)}
             <button type="button" onClick={() => download(picked)} aria-label="Planilha" title="Baixar a ficha completa das marcadas (Excel)" className="bulk-btn">
               <Download className="size-4" />
               <span className="hidden sm:inline">Planilha</span>

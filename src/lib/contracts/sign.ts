@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { releaseSignedLocks } from "@/lib/contracts/lock";
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
   addMonthsToDay,
@@ -237,6 +238,8 @@ export async function signContract(
     if (String(error).includes("ContractSignature_creatorId_contractDocumentId_key")) return; // clique duplo: já assinado
     throw error;
   }
+  // D-SIGNLOCK: assinou no portal: libera se estava bloqueada até assinar.
+  await releaseSignedLocks(prisma, { creatorId: ctx.creatorId });
 }
 
 export async function publishContract(prisma: PrismaClient, actor: Actor | null, input: { brandId: string; kind: string; title: string; body: string }) {

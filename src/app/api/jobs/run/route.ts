@@ -24,6 +24,7 @@ import { enqueueDueSignedFiles } from "@/lib/autentique/signed-file";
 import { revertWindowExtensions } from "@/lib/brands/calendar";
 import { enqueueDueDistratoChecks, processDueTerminations } from "@/lib/creators/termination";
 import { enqueueDueLegacyScans } from "@/lib/autentique/legacy-import";
+import { releaseSignedLocks } from "@/lib/contracts/lock";
 
 // Worker da fila: chamado a cada minuto pelo pg_cron do Supabase (D-CRON), com o segredo JOBS_SECRET.
 // Também agenda a reconciliação de cada loja a cada 15 min, o catálogo de produtos uma vez por dia, roda o fechamento do mês no dia 1 (D-CONTRACT) e os avisos.
@@ -42,6 +43,8 @@ export async function POST(request: Request): Promise<Response> {
     const windowsRestored = await revertWindowExtensions(prisma);
     // D-DISTRATO: parcerias com a data de encerramento vencida (antes do fechamento: Desligada libera tudo, D-ENDRELEASE).
     const terminated = await processDueTerminations(prisma);
+    // D-SIGNLOCK: quem estava bloqueada e já assinou um contrato é liberada.
+    const unlocked = await releaseSignedLocks(prisma);
     const released = await closeDueMonths(prisma);
     // D-LADDER: revisão da Escada no dia 1º, depois do fechamento (uma vez por marca e mês).
     const ladder = await runDueLadderReviews(prisma);
@@ -70,7 +73,7 @@ export async function POST(request: Request): Promise<Response> {
     // D-CONTRACTREMIND: contrato sem assinar há 3 e há 7 dias (WhatsApp da marca para a creator, com o link).
     const contractReminders = await remindUnsignedContracts(prisma, whatsapp);
     const result = await runJobs(prisma, jobHandlers(), { budgetMs: 35_000 });
-    return Response.json({ ok: true, scheduled, windowsRestored, terminated, released, ladder, notices, emailed, whatsapped, weekly, shipping, withdrawalReminders, contractReminders, stockAlerts, receipts, goalKits, tierKits, ...result });
+    return Response.json({ ok: true, scheduled, windowsRestored, terminated, unlocked, released, ladder, notices, emailed, whatsapped, weekly, shipping, withdrawalReminders, contractReminders, stockAlerts, receipts, goalKits, tierKits, ...result });
   } catch {
     return Response.json({ ok: false, error: "erro" }, { status: 500 });
   }

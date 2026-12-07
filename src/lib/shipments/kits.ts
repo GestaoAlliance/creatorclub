@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { assertNotLocked } from "@/lib/contracts/lock";
 import { enqueueOlistOrder } from "@/lib/olist/orders";
 import { addDaysKey, dayKey, GOAL_SALES_CENTS, goalWindowsUntil, isTierTrialMonth, kitNoun, monthKey, nextTier, productPhoto, startOfLocalDay, tierProducts, validateKitChoice } from "@/domain";
 import { salesByMonth } from "@/lib/commission/release";
@@ -142,6 +143,8 @@ export async function chooseKit(
   // D-RETURNAPP: voltou para Candidatas: o envio inicial espera a nova aprovação e o contrato.
   if (await prisma.creatorApplication.findFirst({ where: { returningCreatorId: ctx.creatorId, status: "NEW" }, select: { id: true } }))
     throw new ShipmentError("Seu cadastro está em análise: o pedido libera depois da aprovação e do contrato.");
+  // D-SIGNLOCK: bloqueada até assinar: o kit espera a assinatura.
+  await assertNotLocked(prisma, ctx.creatorId, ShipmentError);
   const address = addressOf(creator.account);
   if (!address) throw new ShipmentError("Cadastre o endereço de entrega antes de escolher o kit.");
   const allowed = preset ?? (await kitProducts(prisma, kit.brandId));

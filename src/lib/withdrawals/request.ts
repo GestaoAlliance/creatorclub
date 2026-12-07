@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { assertNotLocked } from "@/lib/contracts/lock";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { checkNf, checkWithdrawalRequest, dayKey, monthKey, parseNfseText, previousMonthKey, receiptText, type WithdrawalError } from "@/domain";
 import { creatorBalance, nfSnapshot, releasedThroughFor } from "@/lib/commission/release";
@@ -63,6 +64,7 @@ export async function assertCanStart(prisma: PrismaClient, ctx: PortalContext) {
   const creator = await prisma.creator.findUniqueOrThrow({ where: { id: ctx.creatorId }, select: { withdrawalsUnlockedAt: true } });
   if (!creator.withdrawalsUnlockedAt) throw new WithdrawalRequestError("Seu saldo está em conferência; o saque ainda não foi liberado.");
   if (await pendingContract(prisma, ctx)) throw new WithdrawalRequestError("Assine o contrato no portal antes de pedir saque.");
+  await assertNotLocked(prisma, ctx.creatorId, WithdrawalRequestError); // D-SIGNLOCK
   if (await pendingTerms(prisma, ctx)) throw new WithdrawalRequestError("Aceite o termo do Creator Club antes de pedir saque.");
 }
 

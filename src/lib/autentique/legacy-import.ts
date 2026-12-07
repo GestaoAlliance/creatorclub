@@ -7,6 +7,7 @@ import { CONTRACT_BUCKET, checkContractPdf, contractFilePath } from "@/lib/contr
 import { enqueueJob } from "@/lib/jobs/queue";
 import { autentiqueQuery, getAutentiqueDocument, type Fetcher } from "./client";
 import { loadAutentique } from "./credentials";
+import { isTerminationDocument, releaseSignedLocks } from "@/lib/contracts/lock";
 
 /**
  * D-LEGACYCONTRACT (Guilherme e Vanessa, 2026-11-24; respostas do responsável): os contratos que a equipe mandou à mão
@@ -100,20 +101,27 @@ export function brandEmail(email: string, storeUrl: string | null, accountEmail:
 }
 
 /**
- * D-LEGACYCONTRACT (resposta do responsável, 2026-11-24): o contrato vale quando a creator e a marca assinaram. Contador,
- * testemunhas e e-mails com falha não contam. Sem ninguém da marca entre os signatários, basta a creator.
+ * D-LEGACYCONTRACT (resposta do responsável, 2026-11-24) mudado por D-SIGNLOCK (2026-12-07): o contrato vale quando a
+ * creator assinou; a assinatura da empresa (marca, contador, "Gestão de Creators") pode vir depois e não conta.
+ * Testemunhas e e-mails com falha não contam. A data é a da assinatura da creator.
  */
 export function legacySigned(
   signers: { email: string; signedAt: string | null }[],
   isCreator: (email: string) => boolean,
-  isBrand: (email: string) => boolean,
 ): { ok: boolean; signedAt: string | null } {
   const creator = signers.filter((s) => isCreator(s.email) && s.signedAt);
-  const brand = signers.filter((s) => isBrand(s.email));
   if (!creator.length) return { ok: false, signedAt: null };
-  if (brand.length && !brand.some((s) => s.signedAt)) return { ok: false, signedAt: null };
-  const dates = [...creator, ...brand.filter((s) => s.signedAt)].map((s) => s.signedAt!).sort();
-  return { ok: true, signedAt: dates.at(-1)! };
+  return { ok: true, signedAt: creator.map((s) => s.signedAt!).sort().at(-1)! };
+}
+
+/**
+ * D-SIGNLOCK: quem assina pela empresa e não está no domínio da loja (Sigismundo, Vanessa S Ferreira, o contador
+ * Guilherme, a conta "Gestão de Creators"). Nunca conta como a creator.
+ */
+export function companySigner(s: { name: string; email: string }): boolean {
+  const n = foldName(s.name);
+  const e = s.email.trim().toLowerCase();
+  return n.includes("sigismundo") || n.includes("vanessa s ferreira") || n === "vanessa ferreira" || n.includes("gestao de creators") || e.startsWith("contadorguilherme@");
 }
 
 /** D-LEGACYCROSS: o documento (de outra conta) é claramente desta marca: o nome cita a marca ou assinou alguém do domínio dela. */
@@ -160,6 +168,8 @@ export async function scanLegacyContracts(prisma: PrismaClient, brandId: string,
       out.read++;
       if (skip.has(d.id)) continue;
       if (source && !ownDocument(d, own)) continue;
+      // D-SIGNLOCK: distrato não é contrato.
+      if (isTerminationDocument(d.name ?? "")) continue;
       if (otherBrandDocument(d.name ?? "", own, others)) {
         out.otherBrand++; // contrato de outra marca na mesma conta
         continue;
@@ -172,12 +182,14 @@ export async function scanLegacyContracts(prisma: PrismaClient, brandId: string,
         out.otherBrand++;
         continue;
       }
-      const people_ = signers.filter((s) => !isBrand(s.email));
+      // D-SIGNLOCK: as assinaturas da empresa (domínio da loja ou a lista de quem assina por ela) nunca são da creator.
+      const company = new Set(signers.filter((x) => isBrand(x.email) || companySigner(x)).map((x) => x.email));
+      const people_ = signers.filter((s) => !company.has(s.email));
       const m = matchSigners(people_, people);
       // Sem creator conhecida: vale a assinatura de qualquer signatário de fora da marca (a Gestão confirma em Ações).
       const creatorEmails = new Set(signers.filter((x) => emails.has(x.email) || names.has(foldName(x.name))).map((x) => x.email));
-      const known_ = m.status === "MATCHED" ? (e: string) => creatorEmails.has(e) : (e: string) => !isBrand(e);
-      const sig = legacySigned(signers, known_, isBrand);
+      const known_ = m.status === "MATCHED" ? (e: string) => creatorEmails.has(e) && !company.has(e) : (e: string) => !company.has(e);
+      const sig = legacySigned(signers, known_);
       if (!sig.ok) {
         out.notSigned++;
         continue;
@@ -299,7 +311,9 @@ export async function attachLegacyContracts(prisma: PrismaClient, brandId: strin
 export async function runLegacyImport(prisma: PrismaClient, brandId: string, deps: Deps = {}) {
   const scan = await scanLegacyContracts(prisma, brandId, deps);
   const files = await attachLegacyContracts(prisma, brandId, deps);
-  return { ...scan, ...files };
+  // D-SIGNLOCK: quem estava bloqueada e aparece com a própria assinatura é liberada.
+  const unlocked = await releaseSignedLocks(prisma, { brandId });
+  return { ...scan, ...files, unlocked };
 }
 
 /** Uma vez por dia, por marca. */

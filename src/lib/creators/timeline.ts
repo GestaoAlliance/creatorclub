@@ -64,7 +64,7 @@ export async function creatorTimeline(prisma: PrismaClient, actor: Actor, creato
   });
   const money = can(actor.grants, "money.view", creator.brandId);
   const fiscal = can(actor.grants, "personal.fiscal", creator.brandId);
-  const [apps, invites, autentique, signatures, assignments, policies, firstSale, releases, shipments, withdrawals, notes, selfEdits] = await Promise.all([
+  const [apps, invites, autentique, signatures, assignments, policies, firstSale, releases, shipments, withdrawals, notes, selfEdits, locks] = await Promise.all([
     prisma.creatorApplication.findMany({ where: { OR: [{ creatorId }, { returningCreatorId: creatorId }] }, select: { submittedAt: true, decidedAt: true, source: true, status: true } }),
     prisma.creatorInvite.findMany({ where: { accountId: creator.accountId }, select: { createdAt: true, acceptedAt: true } }),
     prisma.contractRequest.findMany({ where: { creatorId }, select: { sentAt: true, signedAt: true, rejectedAt: true, sandbox: true } }),
@@ -78,6 +78,8 @@ export async function creatorTimeline(prisma: PrismaClient, actor: Actor, creato
     prisma.creatorNote.findMany({ where: { creatorId }, orderBy: { createdAt: "desc" }, take: 50, select: { createdAt: true, body: true, author: { select: { name: true } } } }),
     // D-SELFEDIT: o que ela mudou sozinha no portal (a conta é uma só para todas as marcas).
     prisma.auditLog.findMany({ where: { action: "creator.self_edit", entity: "CreatorAccount", entityId: creator.accountId }, orderBy: { createdAt: "desc" }, take: 30, select: { createdAt: true, before: true, after: true } }),
+    // D-SIGNLOCK: bloqueio até assinar e a liberação (pela assinatura ou pela equipe).
+    prisma.auditLog.findMany({ where: { action: { in: ["creator.contract_lock", "creator.contract_unlock"] }, entity: "Creator", entityId: creatorId }, orderBy: { createdAt: "desc" }, take: 20, select: { createdAt: true, action: true, after: true } }),
   ]);
 
   const ev: TimelineEvent[] = [];
@@ -136,6 +138,10 @@ export async function creatorTimeline(prisma: PrismaClient, actor: Actor, creato
     const hide = (field === "cpf" || field === "cnpj") && !fiscal;
     const show = (v: string | null | undefined) => (v ? (hide ? "•••" : v) : "vazio");
     add(e.createdAt, "status", `Mudou o ${SELF_FIELD[field] ?? "cadastro"} pelo portal`, `${show(b.value)} → ${show(a.value)}`);
+  }
+  for (const l of locks) {
+    const by = (l.after ?? {}) as { by?: string };
+    add(l.createdAt, "status", l.action === "creator.contract_lock" ? "Portal bloqueado até assinar o contrato" : by.by === "signature" ? "Portal liberado: contrato assinado" : "Portal liberado pela equipe");
   }
   return ev.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, limit);
 }
