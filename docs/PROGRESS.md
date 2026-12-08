@@ -324,6 +324,16 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-433 — 2026-12-08 — "Novo envio" da equipe também vira pedido no Olist (D-TEAMOLIST)
+
+- Achado na conferência dos envios da Botanika (mensagem do Álvaro: "Kamilla e Damaris não subiu"): os dois envios foram
+  criados pela equipe em "Novo envio" e, pela D-OLISTORDER, só o pedido aprovado ia ao Olist.
+- Com o sim do responsável: o "Novo envio" da equipe agenda o pedido no Olist na mesma transação (só marca com Olist
+  ligado: token + natureza), com o mesmo caminho do pedido aprovado (SKU, custo, CPF/CNPJ, rastreio volta sozinho). A
+  observação do pedido no Olist diz "envio da equipe" quando não há nota.
+- Depois do merge e do deploy: agendar o pedido no Olist dos 2 envios da Kamilla e da Damaris (cria 2 pedidos reais).
+- Testes: `test/integration/olist-orders.test.ts` (novo caso). typecheck, 452 unitários e 413 de integração passando.
+
 ### CP-432 — 2026-12-07 — "Novo envio" pergunta se é o kit de boas-vindas (D-TEAMWELCOME) + correção da Revita
 
 - Achado na conferência da lista da Revita (CP-431): 12 creators receberam o produto por um "Novo envio" da equipe que

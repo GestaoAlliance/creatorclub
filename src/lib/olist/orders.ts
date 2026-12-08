@@ -103,7 +103,8 @@ export async function sendOlistOrder(prisma: PrismaClient, shipmentId: string, d
       creator: { select: { receivesAsIndividual: true, account: { select: { name: true, email: true, phone: true, cpf: true, cnpj: true } } } },
     },
   });
-  if (!s || s.olistOrderId || s.status !== "PREPARING" || !s.approvedAt) return { ok: false as const, error: "skip" };
+  // D-TEAMOLIST: "Preparando" já passou pela aprovação (pedido da creator) ou foi criado pela equipe ("Novo envio").
+  if (!s || s.olistOrderId || s.status !== "PREPARING") return { ok: false as const, error: "skip" };
   const token = deps.token === undefined ? olistToken(s.brand.slug) : deps.token;
   if (!token || !s.brand.olistNatureId) return { ok: false as const, error: "skip" };
 
@@ -128,7 +129,7 @@ export async function sendOlistOrder(prisma: PrismaClient, shipmentId: string, d
     person: { name: (company && app?.companyName?.trim()) || acc.name, company, document, email: acc.email, phone: acc.phone },
     address: { zip: a.zip, street: a.street, number: a.number ?? "S/N", complement: a.complement ?? null, district: a.district ?? "", city: a.city, state: a.state },
     items: s.items.map((i) => ({ sku: i.product!.sku!, title: i.title, quantity: i.quantity, costCents: i.product!.costCents! })),
-    note: `Creator Club ${ref}: ${s.note ?? "pedido da creator"} (${acc.name})`,
+    note: `Creator Club ${ref}: ${s.note ?? (s.approvedAt ? "pedido da creator" : "envio da equipe")} (${acc.name})`,
   });
 
   // Antes de criar, confere se já existe (nunca dois pedidos para o mesmo envio).
@@ -159,7 +160,7 @@ export async function sendOlistOrder(prisma: PrismaClient, shipmentId: string, d
   return { ok: true as const, id, numero };
 }
 
-/** Na aprovação: agenda o pedido no Olist quando a marca tem o Olist ligado (token e natureza de operação). */
+/** Na aprovação e no "Novo envio" da equipe (D-TEAMOLIST): agenda o pedido no Olist quando a marca tem o Olist ligado (token e natureza de operação). */
 export async function enqueueOlistOrder(tx: Parameters<typeof enqueueJob>[0], shipment: { id: string; brandId: string; brandSlug: string; olistNatureId: string | null }, env: Record<string, string | undefined> = process.env) {
   if (!shipment.olistNatureId || !olistToken(shipment.brandSlug, env)) return false;
   return enqueueJob(tx, { type: OLIST_ORDER_JOB, brandId: shipment.brandId, payload: { shipmentId: shipment.id }, dedupeKey: `olist-order:${shipment.id}`, maxAttempts: 5 });
