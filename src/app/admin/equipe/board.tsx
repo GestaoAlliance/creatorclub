@@ -11,8 +11,8 @@ import { disableUserAction, revokeGrantAction, revokeInviteAction } from "./acti
 import { GrantForm, PhoneForm, RoleSelect } from "./grant-form";
 import { InviteForm } from "./invite-form";
 
-export const ROLE_LABEL: Record<string, string> = { SUPER_ADMIN: "Super admin", GESTAO: "Gestão", ENVIO: "Envio", PAGAMENTO: "Pagamento", HUNTER: "Hunter", TIKTOK: "TikTok", VIEWER: "Leitura" };
-const ROLE_ORDER = ["SUPER_ADMIN", "GESTAO", "PAGAMENTO", "ENVIO", "VIEWER", "HUNTER", "TIKTOK"] as const;
+export const ROLE_LABEL: Record<string, string> = { SUPER_ADMIN: "Super admin", GESTAO: "Gestão", ENVIO: "Envio", PAGAMENTO: "Pagamento", HUNTER: "Hunter", TIKTOK: "TikTok", VIEWER: "Leitura", EQUIPE: "Equipe (funções)" };
+const ROLE_ORDER = ["SUPER_ADMIN", "GESTAO", "PAGAMENTO", "ENVIO", "VIEWER", "HUNTER", "TIKTOK", "EQUIPE"] as const;
 
 type User = { id: string; name: string; email: string; phone: string | null; lastSeenAt: string | null; whatsappError: { at: string; why: string } | null; roleGrants: { id: string; role: string; brandId: string | null }[] };
 type Invite = { id: string; name: string; email: string | null; role: string; brands: string; expires: string; emailed: boolean };
@@ -24,7 +24,7 @@ const ago = (iso: string | null) => {
 };
 
 /** Equipe (D-SETTINGSBOARD): lista com papéis e último acesso, painel com tudo da pessoa, convite e "Quem pode o quê". */
-export function TeamBoard({ users, invites, brands, me, matrix }: { users: User[]; invites: Invite[]; brands: { id: string; name: string }[]; me: string; matrix: Record<string, readonly string[]> }) {
+export function TeamBoard({ users, invites, brands, me, admin, matrix }: { users: User[]; invites: Invite[]; brands: { id: string; name: string }[]; me: string; admin: boolean; matrix: Record<string, readonly string[]> }) {
   const [q, setQ] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
@@ -43,10 +43,10 @@ export function TeamBoard({ users, invites, brands, me, matrix }: { users: User[
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar pessoa" aria-label="Buscar pessoa" className={`${ui.input} !rounded-full pl-10`} />
         </label>
         <button type="button" onClick={() => setShowMatrix((v) => !v)} aria-expanded={showMatrix} className={ui.ghostSm}><ShieldCheck className="size-4" />Quem pode o quê</button>
-        <button type="button" onClick={() => setInviting((v) => !v)} aria-expanded={inviting} className={ui.btnSm}>{inviting ? <X className="size-4" /> : <UserPlus className="size-4" />}{inviting ? "Fechar" : "Convidar"}</button>
+        {admin && <button type="button" onClick={() => setInviting((v) => !v)} aria-expanded={inviting} className={ui.btnSm}>{inviting ? <X className="size-4" /> : <UserPlus className="size-4" />}{inviting ? "Fechar" : "Convidar"}</button>}
       </section>
 
-      {inviting && <section className="glass rounded-3xl p-4 md:p-5"><InviteForm brands={brands} /></section>}
+      {admin && inviting && <section className="glass rounded-3xl p-4 md:p-5"><InviteForm brands={brands} /></section>}
 
       {showMatrix && (
         <section className="glass flex flex-col gap-2 rounded-3xl p-4">
@@ -93,7 +93,8 @@ export function TeamBoard({ users, invites, brands, me, matrix }: { users: User[
         </ul>
       </section>
 
-      <section className="glass flex flex-col gap-2 rounded-3xl p-4">
+      {/* D-TEAMROLES: o papel Equipe não convida; convites e remoção ficam com o super admin. */}
+      {admin && <section className="glass flex flex-col gap-2 rounded-3xl p-4">
         <h3 className="text-sm font-semibold">Convites pendentes <span className="text-stone-500">{invites.length}</span></h3>
         {invites.length === 0 ? <p className="text-sm text-stone-500">Nenhum.</p> : (
           <ul className="divide-y divide-stone-200/70 dark:divide-white/10">
@@ -105,7 +106,7 @@ export function TeamBoard({ users, invites, brands, me, matrix }: { users: User[
             ))}
           </ul>
         )}
-      </section>
+      </section>}
 
       {open && (
         <SidePanel
@@ -126,8 +127,8 @@ export function TeamBoard({ users, invites, brands, me, matrix }: { users: User[
             <ul className="flex flex-col gap-1.5">
               {open.roleGrants.map((g) => (
                 <li key={g.id} className="liquid-tile flex items-center justify-between gap-2 rounded-2xl px-3 py-2 text-sm">
-                  {g.brandId && g.role !== "SUPER_ADMIN" ? <RoleSelect grantId={g.id} role={g.role} brandName={brandName(g.brandId)} /> : <span>{ROLE_LABEL[g.role]} · {brandName(g.brandId)}</span>}
-                  {!(open.id === me && g.role === "SUPER_ADMIN") && (
+                  {g.brandId && g.role !== "SUPER_ADMIN" && (admin || g.role !== "EQUIPE") ? <RoleSelect grantId={g.id} role={g.role} brandName={brandName(g.brandId)} admin={admin} /> : <span>{ROLE_LABEL[g.role]} · {brandName(g.brandId)}</span>}
+                  {!(open.id === me && g.role === "SUPER_ADMIN") && (admin || g.role !== "EQUIPE") && (
                     <form action={revokeGrantAction}><input type="hidden" name="id" value={g.id} /><button aria-label="Tirar papel" title="Tirar papel" className="rounded-full px-2 text-stone-500 hover:text-red-700">×</button></form>
                   )}
                 </li>
@@ -135,11 +136,11 @@ export function TeamBoard({ users, invites, brands, me, matrix }: { users: User[
             </ul>
           </div>
           {open.id !== me && !open.roleGrants.some((g) => g.role === "SUPER_ADMIN") && brands.length > 0 && (
-            <div className="flex flex-col gap-1.5"><span className="text-[11px] font-medium uppercase tracking-wide text-stone-500">Dar papel em outra marca</span><GrantForm userId={open.id} brands={brands} /></div>
+            <div className="flex flex-col gap-1.5"><span className="text-[11px] font-medium uppercase tracking-wide text-stone-500">Dar papel em outra marca</span><GrantForm userId={open.id} brands={brands} admin={admin} /></div>
           )}
-          <AccessBox userId={open.id} lastSeenAt={open.lastSeenAt} canReset={open.id !== me} name={open.name} phone={open.phone} loginEmail={open.email} />
+          {admin && <AccessBox userId={open.id} lastSeenAt={open.lastSeenAt} canReset={open.id !== me} name={open.name} phone={open.phone} loginEmail={open.email} />}
           {/* D-TEAMWAFAIL: o WhatsApp recebe os avisos da Gestão, do financeiro (Pagamento) e de envios e estoque (Envio). */}
-          {open.roleGrants.some((g) => ["GESTAO", "SUPER_ADMIN", "PAGAMENTO", "ENVIO"].includes(g.role)) && (
+          {admin && open.roleGrants.some((g) => ["GESTAO", "SUPER_ADMIN", "PAGAMENTO", "ENVIO"].includes(g.role)) && (
             <div className="flex flex-col gap-1.5">
               {open.whatsappError && (
                 <p role="alert" className="rounded-2xl bg-red-500/10 px-3 py-2 text-sm text-red-800 dark:text-red-300">
@@ -150,7 +151,7 @@ export function TeamBoard({ users, invites, brands, me, matrix }: { users: User[
               <PhoneForm userId={open.id} phone={open.phone} />
             </div>
           )}
-          {open.id !== me && (
+          {admin && open.id !== me && (
             <form action={disableUserAction} onSubmit={(e) => { if (!confirm(`Remover ${open.name} da equipe? Ela perde o acesso ao painel.`)) e.preventDefault(); }} className="border-t border-stone-200/70 pt-4 dark:border-white/10">
               <input type="hidden" name="id" value={open.id} />
               <button className={ui.dangerSm}>Remover da equipe</button>

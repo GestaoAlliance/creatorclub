@@ -5,7 +5,8 @@ import { Msg } from "@/components/ui/msg";
 import { ui } from "@/components/ui/styles";
 import { changeRoleAction, grantRoleAction, phoneAction } from "./actions";
 
-const ROLE_OPTIONS = (
+// D-TEAMROLES: "Equipe (funções)" só aparece para o super admin (quem tem o papel Equipe não dá esse papel).
+const roleOptions = (admin: boolean) => (
   <>
     <option value="GESTAO">Gestão</option>
     <option value="ENVIO">Envio</option>
@@ -13,11 +14,12 @@ const ROLE_OPTIONS = (
     <option value="HUNTER">Hunter</option>
     <option value="TIKTOK">TikTok (só a lista do TikTok)</option>
     <option value="VIEWER">Leitura (vê tudo, não muda nada)</option>
+    {admin && <option value="EQUIPE">Equipe (só dá e troca funções)</option>}
   </>
 );
 
 /** D-ROLECHANGE: troca a função do papel na mesma marca; muda ao escolher na lista. */
-export function RoleSelect({ grantId, role, brandName }: { grantId: string; role: string; brandName: string }) {
+export function RoleSelect({ grantId, role, brandName, admin }: { grantId: string; role: string; brandName: string; admin: boolean }) {
   const [state, action, pending] = useActionState(changeRoleAction, undefined);
   return (
     <form action={action} className="inline-flex items-center gap-1.5">
@@ -31,7 +33,7 @@ export function RoleSelect({ grantId, role, brandName }: { grantId: string; role
         onChange={(e) => e.currentTarget.form?.requestSubmit()}
         className="rounded-md border border-stone-300 bg-white px-1.5 py-0.5 text-xs dark:border-white/15 dark:bg-white/[0.04]"
       >
-        {ROLE_OPTIONS}
+        {roleOptions(admin)}
       </select>
       <span>· {brandName}</span>
       {state?.error && <Msg state={state} />}
@@ -40,7 +42,7 @@ export function RoleSelect({ grantId, role, brandName }: { grantId: string; role
 }
 
 /** A1b (D-ALLIANCE): dar mais um papel, marca por marca, a quem já está na equipe. */
-export function GrantForm({ userId, brands }: { userId: string; brands: { id: string; name: string }[] }) {
+export function GrantForm({ userId, brands, admin }: { userId: string; brands: { id: string; name: string }[]; admin: boolean }) {
   const [state, action, pending] = useActionState(grantRoleAction, undefined);
   return (
     <details>
@@ -48,7 +50,7 @@ export function GrantForm({ userId, brands }: { userId: string; brands: { id: st
       <form action={action} className="mt-2 flex flex-wrap items-center gap-2">
         <input type="hidden" name="userId" value={userId} />
         <select name="role" aria-label="Papel" className={ui.inputSm} defaultValue="GESTAO">
-          {ROLE_OPTIONS}
+          {roleOptions(admin)}
         </select>
         <select name="brandId" aria-label="Marca" className={ui.inputSm}>
           {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}

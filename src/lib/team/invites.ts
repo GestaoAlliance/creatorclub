@@ -6,7 +6,33 @@ import { hashInviteToken, INVITE_TTL_DAYS, newInviteToken } from "./tokens";
 
 export class TeamError extends Error {}
 
-const STAFF_ROLES: StaffRole[] = ["SUPER_ADMIN", "GESTAO", "ENVIO", "PAGAMENTO", "HUNTER", "TIKTOK", "VIEWER"];
+const STAFF_ROLES: StaffRole[] = ["SUPER_ADMIN", "GESTAO", "ENVIO", "PAGAMENTO", "HUNTER", "TIKTOK", "VIEWER", "EQUIPE"];
+
+/** Quem cuida das funções: super admin (todas as marcas) ou o papel Equipe nas marcas dele (D-TEAMROLES). */
+type RoleScope = { actor: Actor; all: boolean; brands: string[] };
+
+function requireRoleManager(actor: Actor | null): RoleScope {
+  if (!actor) throw new TeamError("Sem permissão.");
+  const brands = brandsWith(actor.grants, "staff.roles");
+  if (brands === "ALL") return { actor, all: true, brands: [] };
+  if (!brands.length) throw new TeamError("Sem permissão.");
+  return { actor, all: false, brands };
+}
+
+/**
+ * D-TEAMROLES: o papel Equipe só mexe nas funções das marcas dele, nunca em super admin nem no próprio papel Equipe
+ * (esse só o super admin dá ou tira).
+ */
+function checkScope(scope: RoleScope, brandId: string | null, roles: (StaffRole | string)[], targetIsSuper: boolean) {
+  if (scope.all) return;
+  if (!brandId || !scope.brands.includes(brandId)) throw new TeamError("Sem permissão nessa marca.");
+  if (targetIsSuper) throw new TeamError("Só o super admin mexe nos papéis de outro super admin.");
+  if (roles.some((r) => r === "SUPER_ADMIN" || r === "EQUIPE")) throw new TeamError("Só o super admin dá ou tira esse papel.");
+}
+
+async function isSuperAdmin(prisma: Pick<PrismaClient, "roleGrant">, userId: string) {
+  return (await prisma.roleGrant.count({ where: { userId, role: "SUPER_ADMIN", brandId: null } })) > 0;
+}
 
 function requireStaffManager(actor: Actor | null): Actor {
   // Gestão da equipe é global: só SUPER_ADMIN (brandsWith = "ALL").
@@ -160,14 +186,18 @@ export async function revokeStaffInvite(prisma: PrismaClient, actor: Actor | nul
 /** Tira um papel. Ninguém tira o próprio super admin, e sempre sobra ao menos um super admin. */
 /** A1b (D-ALLIANCE): dá mais um papel a quem já está na equipe (ex.: Gestão também na VermeFree). */
 export async function grantRole(prisma: PrismaClient, actor: Actor | null, input: { userId: string; role: unknown; brandId: unknown }) {
-  const manager = requireStaffManager(actor);
+  const scope = requireRoleManager(actor);
+  const manager = scope.actor;
   const role = STAFF_ROLES.find((r) => r === input.role);
   const brandId = typeof input.brandId === "string" && input.brandId ? input.brandId : null;
   if (!role) throw new TeamError("Papel inválido.");
   if (role === "SUPER_ADMIN" && brandId) throw new TeamError("Super admin vale para todas as marcas.");
   if (role !== "SUPER_ADMIN" && !brandId) throw new TeamError("Escolha a marca.");
-  const user = await prisma.user.findUnique({ where: { id: input.userId }, select: { id: true, disabledAt: true } });
+  const user = await prisma.user.findUnique({ where: { id: input.userId }, select: { id: true, disabledAt: true, roleGrants: { select: { role: true, brandId: true } } } });
   if (!user || user.disabledAt) throw new TeamError("Pessoa não encontrada na equipe.");
+  // D-TEAMROLES: o papel Equipe só dá função a quem já é da equipe (pessoa nova entra por convite do super admin).
+  if (!scope.all && !user.roleGrants.length) throw new TeamError("Pessoa não encontrada na equipe.");
+  checkScope(scope, brandId, [role], user.roleGrants.some((g) => g.role === "SUPER_ADMIN" && g.brandId === null));
   if (brandId && !(await prisma.brand.findUnique({ where: { id: brandId }, select: { id: true } }))) throw new TeamError("Marca não encontrada.");
   const exists = await prisma.roleGrant.findFirst({ where: { userId: user.id, role, brandId }, select: { id: true } });
   if (exists) throw new TeamError("Essa pessoa já tem esse papel nessa marca.");
@@ -181,13 +211,15 @@ export async function grantRole(prisma: PrismaClient, actor: Actor | null, input
 
 /** D-ROLECHANGE: troca a função de um papel na mesma marca (ex.: Envio → Gestão na Revita), sem somar papéis. */
 export async function changeRoleGrant(prisma: PrismaClient, actor: Actor | null, input: { grantId: string; role: unknown }) {
-  const manager = requireStaffManager(actor);
+  const scope = requireRoleManager(actor);
+  const manager = scope.actor;
   const role = STAFF_ROLES.find((r) => r === input.role);
   if (!role || role === "SUPER_ADMIN") throw new TeamError("Papel inválido.");
   await prisma.$transaction(async (tx) => {
     const grant = await tx.roleGrant.findUnique({ where: { id: input.grantId }, include: { user: { select: { disabledAt: true } } } });
     if (!grant || grant.user.disabledAt) throw new TeamError("Papel não encontrado.");
     if (!grant.brandId || grant.role === "SUPER_ADMIN") throw new TeamError("Super admin não troca de função.");
+    checkScope(scope, grant.brandId, [grant.role, role], await isSuperAdmin(tx, grant.userId));
     if (grant.role === role) return;
     const exists = await tx.roleGrant.findFirst({ where: { userId: grant.userId, role, brandId: grant.brandId }, select: { id: true } });
     if (exists) throw new TeamError("Essa pessoa já tem essa função nessa marca. Tire o papel que sobrou no ×.");
@@ -208,10 +240,12 @@ export async function changeRoleGrant(prisma: PrismaClient, actor: Actor | null,
 }
 
 export async function revokeRoleGrant(prisma: PrismaClient, actor: Actor | null, grantId: string) {
-  const manager = requireStaffManager(actor);
+  const scope = requireRoleManager(actor);
+  const manager = scope.actor;
   await prisma.$transaction(async (tx) => {
     const grant = await tx.roleGrant.findUnique({ where: { id: grantId } });
     if (!grant) throw new TeamError("Papel não encontrado.");
+    checkScope(scope, grant.brandId, [grant.role], await isSuperAdmin(tx, grant.userId));
     if (grant.role === "SUPER_ADMIN" && grant.brandId === null) {
       if (grant.userId === manager.userId) throw new TeamError("Você não pode tirar o seu próprio super admin.");
       const supers = await tx.roleGrant.count({
@@ -265,21 +299,23 @@ export async function disableStaffUser(prisma: PrismaClient, actor: Actor | null
 
 /** Para a tela da equipe: pessoas ativas com papéis, convites pendentes e marcas. */
 export async function teamOverview(prisma: PrismaClient, actor: Actor | null, now = new Date()) {
-  requireStaffManager(actor);
+  const scope = requireRoleManager(actor);
+  // D-TEAMROLES: o papel Equipe vê só as pessoas e as marcas dele, sem convites.
+  const mine = scope.all ? {} : { brandId: { in: scope.brands } };
   const [users, invites, brands] = await Promise.all([
     prisma.user.findMany({
-      where: { disabledAt: null, roleGrants: { some: {} } },
-      select: { id: true, email: true, name: true, phone: true, lastSeenAt: true, whatsappErrorAt: true, whatsappError: true, roleGrants: { select: { id: true, role: true, brandId: true } } },
+      where: { disabledAt: null, roleGrants: { some: mine } },
+      select: { id: true, email: true, name: true, phone: true, lastSeenAt: true, whatsappErrorAt: true, whatsappError: true, roleGrants: { where: mine, select: { id: true, role: true, brandId: true } } },
       orderBy: { name: "asc" },
     }),
     prisma.staffInvite.findMany({
-      where: { acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
+      where: scope.all ? { acceptedAt: null, revokedAt: null, expiresAt: { gt: now } } : { id: { in: [] } },
       select: { id: true, email: true, name: true, role: true, brandId: true, extraBrandIds: true, expiresAt: true, emailedAt: true },
       orderBy: { createdAt: "desc" },
     }),
-    prisma.brand.findMany({ where: { archivedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.brand.findMany({ where: { archivedAt: null, ...(scope.all ? {} : { id: { in: scope.brands } }) }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
-  return { users, invites, brands };
+  return { users, invites, brands, admin: scope.all };
 }
 
 

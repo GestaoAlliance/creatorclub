@@ -17,6 +17,7 @@ export const STAFF_ROLE_LABEL: Record<string, string> = {
   HUNTER: "Hunter",
   TIKTOK: "TikTok",
   VIEWER: "Leitura",
+  EQUIPE: "Equipe (funções)",
 };
 
 async function deliver(

@@ -4,7 +4,7 @@
  * Tabela decidida em 2026-10-09 (D-ROLES em docs/DECISIONS.md).
  */
 
-export type StaffRole = "SUPER_ADMIN" | "GESTAO" | "ENVIO" | "PAGAMENTO" | "HUNTER" | "TIKTOK" | "VIEWER";
+export type StaffRole = "SUPER_ADMIN" | "GESTAO" | "ENVIO" | "PAGAMENTO" | "HUNTER" | "TIKTOK" | "VIEWER" | "EQUIPE";
 
 export type Permission =
   | "creators.view" // lista e ficha das creators da marca
@@ -21,6 +21,7 @@ export type Permission =
   | "prospects.own" // prospecções do próprio hunter
   | "integrations.manage" // conectar loja Shopify
   | "staff.manage" // convidar e remover pessoas da equipe
+  | "staff.roles" // D-TEAMROLES: dar, trocar e tirar funções da equipe nas marcas do papel (sem super admin)
   | "portal.viewAs" // ver o portal de uma creator, só leitura (D-VIEWAS)
   | "tiktok.view" // D-TIKTOKLIST: lista de quem tem TikTok (só leitura)
   | "performance.view"; // D-VIEWER: painel Desempenho (Gestão e Leitura)
@@ -40,6 +41,7 @@ const ALL: readonly Permission[] = [
   "prospects.own",
   "integrations.manage",
   "staff.manage",
+  "staff.roles",
   "portal.viewAs",
   "tiktok.view",
   "performance.view",
@@ -60,6 +62,9 @@ export const ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
   // D-VIEWER (reunião de 2026-10-27; responsável): Admin Botanika e Guilherme acompanham custos, impostos e o andamento,
   // sem mudar nada: creators, vendas, saldos, saques com a NF, envios e Desempenho, só leitura.
   VIEWER: ["creators.view", "money.view", "withdrawals.view", "shipping.view", "personal.address", "personal.fiscal", "performance.view"],
+  // D-TEAMROLES (responsável, 2026-12-08: a Fátima dá funções às pessoas): só as funções da equipe na marca do papel.
+  // Não convida, não remove pessoa, não mexe em super admin nem no próprio papel Equipe; somado à Gestão dela.
+  EQUIPE: ["staff.roles"],
 };
 
 /** Papel da pessoa: global (brandId null, só SUPER_ADMIN) ou numa marca. */
