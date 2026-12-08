@@ -54,6 +54,7 @@ export const PERMISSION_LABEL: Record<string, string> = {
   "prospects.own": "Prospectar (hunter)",
   "integrations.manage": "Conectar a loja e importar",
   "staff.manage": "Convidar a equipe e configurar a marca",
+  "staff.roles": "Dar e trocar funções da equipe",
   "portal.viewAs": "Ver o portal como a creator",
   "tiktok.view": "Ver a lista do TikTok",
   "performance.view": "Ver o Desempenho",

@@ -235,6 +235,7 @@ enum StaffRole {
   HUNTER
   TIKTOK // D-TIKTOKLIST: só a lista do TikTok
   VIEWER // D-VIEWER: só leitura (acompanhamento da marca, sem mudar nada)
+  EQUIPE // D-TEAMROLES: dar, trocar e tirar funções da equipe na marca (sem super admin)
 }
 
 /// Papel de alguém da equipe numa marca. brandId nulo = todas as marcas (só SUPER_ADMIN).

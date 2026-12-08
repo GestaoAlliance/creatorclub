@@ -3,11 +3,14 @@ import { afterAll, describe, expect, it } from "vitest";
 import { loadActor, type Actor } from "@/lib/auth/actor";
 import {
   acceptStaffInvite,
+  changeRoleGrant,
   createStaffInvite,
   disableStaffUser,
+  grantRole,
   inviteByToken,
   revokeRoleGrant,
   revokeStaffInvite,
+  teamOverview,
 } from "@/lib/team/invites";
 import { expectDbError, seedBrand, testClient } from "./fixtures";
 
@@ -157,5 +160,64 @@ describe("remover da equipe", () => {
     const { token } = await createStaffInvite(prisma, admin, { email: "", name: "Hunter", role: "HUNTER", brandId: brand.id });
     await acceptStaffInvite(prisma, token, { userId: ex.userId, email: exUser.email });
     expect((await loadActor(prisma, ex.userId))?.grants).toEqual([{ role: "HUNTER", brandId: brand.id }]);
+  });
+});
+
+describe("papel Equipe: dá, troca e tira funções (D-TEAMROLES, banco real)", () => {
+  async function staff(grants: { role: "GESTAO" | "ENVIO" | "EQUIPE" | "SUPER_ADMIN"; brandId: string | null }[]) {
+    const id = randomUUID();
+    await prisma.user.create({ data: { id, email: `eq-${id}@example.com`, name: `Pessoa ${id.slice(0, 4)}`, roleGrants: { create: grants } } });
+    return id;
+  }
+
+  it("só nas marcas dela, nunca super admin nem o próprio papel Equipe; sem convite e sem remover pessoa", async () => {
+    const { brand: mine } = await seedBrand(prisma);
+    const { brand: other } = await seedBrand(prisma);
+    const fatimaId = await staff([{ role: "GESTAO", brandId: mine.id }, { role: "EQUIPE", brandId: mine.id }]);
+    const fatima = (await loadActor(prisma, fatimaId))!;
+    const pamela = await staff([{ role: "ENVIO", brandId: mine.id }]);
+
+    // Dá, troca e tira na marca dela, com auditoria em nome dela.
+    await grantRole(prisma, fatima, { userId: pamela, role: "GESTAO", brandId: mine.id });
+    const gestao = await prisma.roleGrant.findFirstOrThrow({ where: { userId: pamela, role: "GESTAO" } });
+    await changeRoleGrant(prisma, fatima, { grantId: gestao.id, role: "VIEWER" });
+    await revokeRoleGrant(prisma, fatima, gestao.id);
+    expect((await loadActor(prisma, pamela))!.grants).toEqual([{ role: "ENVIO", brandId: mine.id }]);
+    expect(await prisma.auditLog.count({ where: { actorId: fatimaId, action: { in: ["role.grant", "role.change", "role.revoke"] } } })).toBe(3);
+
+    // Fora da marca dela, super admin e o papel Equipe: só o super admin.
+    await expect(grantRole(prisma, fatima, { userId: pamela, role: "ENVIO", brandId: other.id })).rejects.toThrow(/Sem permissão nessa marca/);
+    await expect(grantRole(prisma, fatima, { userId: pamela, role: "EQUIPE", brandId: mine.id })).rejects.toThrow(/Só o super admin/);
+    await expect(grantRole(prisma, fatima, { userId: pamela, role: "SUPER_ADMIN", brandId: null })).rejects.toThrow();
+    const envio = await prisma.roleGrant.findFirstOrThrow({ where: { userId: pamela, role: "ENVIO" } });
+    await expect(changeRoleGrant(prisma, fatima, { grantId: envio.id, role: "EQUIPE" })).rejects.toThrow(/Só o super admin/);
+    const ownEquipe = await prisma.roleGrant.findFirstOrThrow({ where: { userId: fatimaId, role: "EQUIPE" } });
+    await expect(revokeRoleGrant(prisma, fatima, ownEquipe.id)).rejects.toThrow(/Só o super admin/);
+    const boss = await staff([{ role: "SUPER_ADMIN", brandId: null }, { role: "GESTAO", brandId: mine.id }]);
+    const bossGestao = await prisma.roleGrant.findFirstOrThrow({ where: { userId: boss, role: "GESTAO" } });
+    await expect(revokeRoleGrant(prisma, fatima, bossGestao.id)).rejects.toThrow(/outro super admin/);
+    const bossSuper = await prisma.roleGrant.findFirstOrThrow({ where: { userId: boss, role: "SUPER_ADMIN" } });
+    await expect(revokeRoleGrant(prisma, fatima, bossSuper.id)).rejects.toThrow(/Sem permissão nessa marca/);
+    const outsider = await staff([{ role: "ENVIO", brandId: other.id }]);
+    const outsiderGrant = await prisma.roleGrant.findFirstOrThrow({ where: { userId: outsider } });
+    await expect(changeRoleGrant(prisma, fatima, { grantId: outsiderGrant.id, role: "GESTAO" })).rejects.toThrow(/Sem permissão nessa marca/);
+    await expect(createStaffInvite(prisma, fatima, { email: email(), name: "Nova", role: "ENVIO", brandId: mine.id })).rejects.toThrow(/Sem permissão/);
+    await expect(disableStaffUser(prisma, fatima, pamela)).rejects.toThrow(/Sem permissão/);
+
+    // A lista dela: só as marcas e as pessoas dela, sem convites.
+    const view = await teamOverview(prisma, fatima);
+    expect(view.admin).toBe(false);
+    expect(view.brands.map((b) => b.id)).toEqual([mine.id]);
+    expect(view.users.map((u) => u.id)).not.toContain(outsider);
+    expect(view.users.flatMap((u) => u.roleGrants).every((g) => g.brandId === mine.id)).toBe(true);
+    expect(view.invites).toEqual([]);
+  });
+
+  it("só o super admin dá o papel Equipe", async () => {
+    const admin = await superAdmin();
+    const { brand } = await seedBrand(prisma);
+    const gestora = await staff([{ role: "GESTAO", brandId: brand.id }]);
+    await grantRole(prisma, admin, { userId: gestora, role: "EQUIPE", brandId: brand.id });
+    expect((await loadActor(prisma, gestora))!.grants).toContainEqual({ role: "EQUIPE", brandId: brand.id });
   });
 });

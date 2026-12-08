@@ -324,6 +324,27 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-434 — 2026-12-08 — Papel "Equipe": dar, trocar e tirar funções sem ser super admin (D-TEAMROLES)
+
+- Pedido do responsável: a Fátima dá funções às pessoas (ex.: Envio também na VermeFree) sem depender dele, mas sem
+  virar super admin (sem ajuste de saldo, loja, marcas, contratos).
+- Papel novo `EQUIPE` (migração `20261223090000_equipe_role`), dado por marca, com a permissão `staff.roles`. Na aba
+  Equipe ele vê só as pessoas e as marcas dele e dá, troca e tira funções ali. Não convida, não remove pessoa, não muda
+  WhatsApp nem senha, não mexe em super admin nem no próprio papel Equipe (esse só o super admin dá ou tira). Tudo com
+  auditoria em nome de quem fez.
+- Depois do merge e do deploy: o super admin dá à Fátima o papel "Equipe (funções)" nas 3 marcas (Equipe → Fátima →
+  Adicionar papel).
+- Registro do que foi feito em produção nesta sessão (fora do código):
+  - Cupom NUTRIMICHELLE (Botanika) voltou para 15% no Shopify (estava 5%), com auditoria
+    `coupon.shopify_percentage_fixed`. Pedidos que saíram com 5%: #9243, #9249, #9273, #9329.
+  - Envios da Kamilla e da Damaris (Botanika) agendados no Olist depois do deploy do CP-433 (auditoria
+    `shipment.olist_enqueued`): pedidos 9106 e 9107; o da Damaris já tem rastreio.
+  - Avisos por WhatsApp da Revita e da VermeFree: instâncias da Evolution salvas em Configurações → Marcas. Os envios
+    ainda falham ("instance does not exist") porque a credencial da Evolution no n8n aponta para outro servidor;
+    falta o responsável cadastrar no n8n a credencial do servidor dessas instâncias.
+- Testes: `test/integration/team.test.ts` (2 casos novos), `test/staff-nav.test.ts`, `test/permissions.test.ts`.
+  typecheck, 452 unitários e 415 de integração passando; `prisma migrate diff` vazio.
+
 ### CP-433 — 2026-12-08 — "Novo envio" da equipe também vira pedido no Olist (D-TEAMOLIST)
 
 - Achado na conferência dos envios da Botanika (mensagem do Álvaro: "Kamilla e Damaris não subiu"): os dois envios foram

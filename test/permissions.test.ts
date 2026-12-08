@@ -8,7 +8,7 @@ describe("matriz de permissões (D-ROLES)", () => {
   const expected: Record<StaffRole, Permission[]> = {
     SUPER_ADMIN: [
       "creators.view", "creators.edit", "money.view", "withdrawals.view", "withdrawals.approve", "withdrawals.manage", "shipping.view", "shipping.manage",
-      "personal.address", "personal.fiscal", "ledger.adjust", "prospects.own", "integrations.manage", "staff.manage",
+      "personal.address", "personal.fiscal", "ledger.adjust", "prospects.own", "integrations.manage", "staff.manage", "staff.roles",
       "portal.viewAs", "tiktok.view", "performance.view",
     ],
     GESTAO: ["creators.view", "creators.edit", "money.view", "withdrawals.view", "withdrawals.approve", "personal.address", "personal.fiscal", "shipping.view", "shipping.manage", "prospects.own", "tiktok.view", "performance.view"],
@@ -17,6 +17,7 @@ describe("matriz de permissões (D-ROLES)", () => {
     HUNTER: ["prospects.own"],
     TIKTOK: ["tiktok.view"],
     VIEWER: ["creators.view", "money.view", "withdrawals.view", "shipping.view", "personal.address", "personal.fiscal", "performance.view"],
+    EQUIPE: ["staff.roles"], // D-TEAMROLES: só as funções da equipe, nada de saldo, loja ou convite
   };
 
   it("D-VIEWER: Leitura não muda nada", () => {

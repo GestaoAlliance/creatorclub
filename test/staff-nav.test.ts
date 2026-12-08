@@ -24,6 +24,9 @@ describe("menu da equipe por papel", () => {
     const inBrand = staffNav(scopeGrants(sa, "b"), sa).find((i) => i.label === "Configurações")?.tabs?.map((t) => t.label);
     expect(inBrand).toEqual(["Marcas", "Equipe", "Contratos", "Termo", "Cupons", "Shopify", "Importar", "Claude"]);
     expect(staffNav(scopeGrants([{ role: "GESTAO" as const, brandId: "b" }], "b"), [{ role: "GESTAO" as const, brandId: "b" }]).find((i) => i.label === "Configurações")?.tabs?.map((t) => t.label)).toEqual(["Cupons", "Claude"]);
+    // D-TEAMROLES: Gestão com o papel Equipe vê também a aba Equipe (dentro de qualquer marca dela).
+    const fatima = [{ role: "GESTAO" as const, brandId: "b" }, { role: "EQUIPE" as const, brandId: "b" }];
+    expect(staffNav(scopeGrants(fatima, "b"), fatima).find((i) => i.label === "Configurações")?.tabs?.map((t) => t.label)).toEqual(["Equipe", "Cupons", "Claude"]);
     // M3.4b: quem não é super admin vê em Configurações a aba Claude; D-SALESRANK: a Gestão vê também Cupons.
     expect(tabs("GESTAO", "Configurações")).toEqual(["Cupons", "Claude"]);
     // Cada papel só vê as abas que pode usar; o item do menu abre a primeira delas.

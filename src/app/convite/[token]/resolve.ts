@@ -10,6 +10,7 @@ const ROLE_LABEL: Record<string, string> = {
   HUNTER: "Hunter",
   TIKTOK: "TikTok",
   VIEWER: "Leitura",
+  EQUIPE: "Equipe (funções)",
 };
 
 export type ResolvedInvite = {

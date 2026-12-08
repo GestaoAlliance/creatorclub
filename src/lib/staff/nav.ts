@@ -6,7 +6,7 @@ import { brandsWith, type Grant, type Permission } from "@/lib/auth/permissions"
  * trabalho, mostradas como abas no topo da página. Regra pura (testada). Cada página continua conferindo o acesso.
  */
 /** `about`: frase curta mostrada embaixo das abas quando esta está aberta (pedido do responsável, 2026-11-23). */
-type Tab = { href: string; label: string; about?: string; needs: Permission; orNeeds?: Permission; global?: boolean };
+type Tab = { href: string; label: string; about?: string; needs: Permission; orNeeds?: Permission; global?: boolean; orAnyBrand?: boolean };
 type Group = { label: string; icon: NavItem["icon"]; tabs: Tab[] };
 
 const GROUPS: Group[] = [
@@ -63,7 +63,8 @@ const GROUPS: Group[] = [
     icon: "settings",
     tabs: [
       { href: "/marcas", label: "Marcas", about: "Configuração de cada marca: empresa, calendário de pagamentos, comissão, produtos e avisos.", needs: "staff.manage", global: true },
-      { href: "/equipe", label: "Equipe", about: "Quem da equipe tem acesso e o que cada pessoa pode fazer; convidar alguém novo.", needs: "staff.manage", global: true },
+      // D-TEAMROLES: o papel Equipe também abre (só as funções das marcas dele).
+      { href: "/equipe", label: "Equipe", about: "Quem da equipe tem acesso e o que cada pessoa pode fazer; convidar alguém novo.", needs: "staff.manage", orNeeds: "staff.roles", global: true, orAnyBrand: true },
       { href: "/contratos", label: "Contratos", about: "Textos dos contratos de cada tipo, em versões, e quem ainda falta assinar.", needs: "staff.manage", global: true },
       { href: "/termo", label: "Termo", about: "O termo de aceite que a creator assina ao entrar no portal.", needs: "staff.manage", global: true },
       // D-SALESRANK: Cupons saiu de Vendas (é cadastro, não leitura de vendas).
@@ -82,7 +83,12 @@ function allowedTab(grants: readonly Grant[], t: Tab, globalGrants: readonly Gra
     const b = brandsWith(t.global ? globalGrants : grants, p);
     return t.global ? b === "ALL" : b === "ALL" || b.length > 0;
   };
-  return ok(t.needs) || (t.orNeeds !== undefined && ok(t.orNeeds));
+  // orAnyBrand: o orNeeds vale com o papel em qualquer marca (o acesso de verdade, não o recortado).
+  const anyBrand = (p: Permission) => {
+    const b = brandsWith(globalGrants, p);
+    return b === "ALL" || b.length > 0;
+  };
+  return ok(t.needs) || (t.orNeeds !== undefined && (t.orAnyBrand ? anyBrand(t.orNeeds) : ok(t.orNeeds)));
 }
 
 /** Menu dentro de uma marca (A1, D-ALLIANCE): o Início da marca e os grupos que o papel pode usar, com as abas. */
