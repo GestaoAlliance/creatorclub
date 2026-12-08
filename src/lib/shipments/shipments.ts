@@ -3,6 +3,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { lookupCnpj, type CnpjLookup } from "@/lib/cnpj/lookup";
 import { cnpjAddressLine, mustShipToCnpj, notices, sameShipAddress, trackingUrl as trackingLink, type Notice } from "@/domain";
 import { notify } from "@/lib/notifications/notify";
+import { enqueueOlistOrder } from "@/lib/olist/orders";
 import type { Actor } from "@/lib/auth/actor";
 import { brandsWith, can } from "@/lib/auth/permissions";
 import type { PortalContext } from "@/lib/portal/context";
@@ -144,6 +145,9 @@ export async function createShipment(
       if (count === 0) throw new ShipmentError("Ela não tem kit de boas-vindas esperando a escolha. Atualize a página.");
     }
     await audit(tx, creator.brandId, actor.userId, "shipment.create", shipment.id, { creatorId: creator.id, items: items.length, welcome: input.welcome === true });
+    // D-TEAMOLIST: o envio da equipe também vira pedido no Olist (marca com Olist ligado), como o pedido aprovado.
+    const brand = await tx.brand.findUniqueOrThrow({ where: { id: creator.brandId }, select: { slug: true, olistNatureId: true } });
+    await enqueueOlistOrder(tx, { id: shipment.id, brandId: creator.brandId, brandSlug: brand.slug, olistNatureId: brand.olistNatureId });
     return shipment.id;
   });
 }

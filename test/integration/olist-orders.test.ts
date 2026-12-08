@@ -4,6 +4,7 @@ import { loadActor } from "@/lib/auth/actor";
 import { OLIST_API, type OlistFetcher } from "@/lib/olist/client";
 import { OLIST_ORDER_JOB, olistRef, sendOlistOrder, trackOlistOrders } from "@/lib/olist/orders";
 import { approveShipment } from "@/lib/shipments/kits";
+import { createShipment } from "@/lib/shipments/shipments";
 import { seedBrand, testClient } from "./fixtures";
 
 const prisma = testClient();
@@ -119,6 +120,32 @@ describe("pedido da creator no Olist (D-OLISTORDER, banco real)", () => {
       const other = await s.ship("AWAITING_APPROVAL");
       await approveShipment(prisma, gestao, other.id);
       expect(await prisma.job.count({ where: { type: OLIST_ORDER_JOB, dedupeKey: `olist-order:${other.id}` } })).toBe(0);
+    } finally {
+      if (before === undefined) delete process.env.OLIST_TOKENS;
+      else process.env.OLIST_TOKENS = before;
+    }
+  });
+
+  it("o \"Novo envio\" da equipe também vira pedido no Olist (D-TEAMOLIST), com o aviso de envio da equipe", async () => {
+    const s = await setup();
+    const gid = randomUUID();
+    await prisma.user.create({ data: { id: gid, email: `${gid}@x.com`, name: "Gestão", roleGrants: { create: { role: "GESTAO", brandId: s.brand.id } } } });
+    const gestao = (await loadActor(prisma, gid))!;
+    await prisma.creatorAccount.update({ where: { id: s.account.id }, data: { addrZip: "30130010", addrStreet: "Rua X", addrNumber: "10", addrDistrict: "Centro", addrCity: "Belo Horizonte", addrState: "MG" } });
+    const before = process.env.OLIST_TOKENS;
+    process.env.OLIST_TOKENS = JSON.stringify({ [s.brand.slug]: "a".repeat(40) });
+    try {
+      const id = await createShipment(prisma, gestao, { creatorId: s.creator.id, items: [{ productId: s.whey.id, quantity: 1 }] });
+      expect(await prisma.shipment.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: "PREPARING", approvedAt: null });
+      expect(await prisma.job.count({ where: { type: OLIST_ORDER_JOB, dedupeKey: `olist-order:${id}` } })).toBe(1);
+      const o = fakeOlist();
+      expect(await sendOlistOrder(prisma, id, { token: "tok", fetcher: o.fetcher })).toEqual({ ok: true, id: "789456", numero: "12345" });
+      const sent = JSON.parse(o.calls.find((c) => c.method === "pedido.incluir")!.params.get("pedido")!).pedido;
+      expect(sent.obs).toContain("envio da equipe");
+      // Marca sem Olist ligado: nada na fila.
+      await prisma.brand.update({ where: { id: s.brand.id }, data: { olistNatureId: null } });
+      const other = await createShipment(prisma, gestao, { creatorId: s.creator.id, items: [{ productId: s.whey.id, quantity: 1 }] });
+      expect(await prisma.job.count({ where: { type: OLIST_ORDER_JOB, dedupeKey: `olist-order:${other}` } })).toBe(0);
     } finally {
       if (before === undefined) delete process.env.OLIST_TOKENS;
       else process.env.OLIST_TOKENS = before;
