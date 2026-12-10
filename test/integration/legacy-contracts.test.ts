@@ -113,6 +113,25 @@ describe("contratos antigos do Autentique (D-LEGACYCONTRACT, banco real)", () =>
     expect(await prisma.auditLog.count({ where: { brandId: s.brand.id, action: { in: ["contract.legacy_linked", "contract.legacy_ignored"] } } })).toBe(2);
   });
 
+  it("D-COSIGNER: a assinatura de quem assina pela empresa (Marcas) nunca conta como a da creator", async () => {
+    const s = await setup();
+    const u = randomUUID().slice(0, 8);
+    await prisma.brand.update({ where: { id: s.brand.id }, data: { contractSignerName: "Sócia da Marca", contractSignerEmail: `socia-${u}@empresa.test` } });
+    const julia = await s.mk(`Júlia Colares ${u}`, `julia-${u}@x.com`);
+    const socia = { name: "Sócia da Marca", email: `socia-${u}@empresa.test`, signed: "2026-12-10 10:00:00" };
+    const docs: Doc[] = [
+      // Só a sócia assinou: nem com creator conhecida, nem sem creator, vira contrato assinado.
+      { id: `known-${u}`, name: "Contrato Julia", signers: [{ name: "Julia", email: `julia-${u}@x.com`, signed: null }, socia] },
+      { id: `unknown-${u}`, name: "Contrato de alguém", signers: [{ name: "Fulana", email: `fulana-${u}@y.com`, signed: null }, socia] },
+      // A creator assinou: vale.
+      { id: `ok-${u}`, name: "Contrato Julia assinado", signers: [{ name: "Julia", email: `julia-${u}@x.com`, signed: "2026-12-10 11:00:00" }, socia] },
+    ];
+    const deps = { fetcher: fakeAutentique(docs), encKey, download: async () => PDF, upload: async () => {} };
+    await connectAutentique(prisma, s.sa, { brandId: s.brand.id, token: "t".repeat(40), sandbox: true }, deps.fetcher, encKey);
+    expect(await runLegacyImport(prisma, s.brand.id, deps)).toMatchObject({ created: 1, matched: 1 });
+    expect(await prisma.autentiqueLegacyContract.findMany({ where: { brandId: s.brand.id }, select: { externalId: true, creatorId: true } })).toEqual([{ externalId: `ok-${u}`, creatorId: julia.id }]);
+  });
+
   it("travas do banco", async () => {
     const s = await setup();
     const base = { brandId: s.brand.id, name: "x", signedAt: new Date() };

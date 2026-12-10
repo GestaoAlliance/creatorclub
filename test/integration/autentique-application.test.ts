@@ -372,3 +372,49 @@ describe("contrato pelo Autentique depois da aprovação (D-CONTRACTFLOW, banco 
     expect(s.aut.state.links).toBe(2); // com link, não pede de novo
   });
 });
+
+describe("quem assina pela empresa (D-COSIGNER, banco real)", () => {
+  it("contrato vai para a creator e para a sócia; o link é o da creator; libera só com a assinatura da creator", async () => {
+    const s = await setup();
+    await prisma.brand.update({ where: { id: s.brand.id }, data: { contractSignerName: "Sócia da Marca", contractSignerEmail: "socia@empresa.test" } });
+    const app = await apply(s.brand.slug);
+    const r = await approveApplication(prisma, s.gestao, { applicationId: app.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true }, shop);
+    const creatorEmail = (await prisma.creator.findUniqueOrThrow({ where: { id: r.creatorId }, include: { account: true } })).account.email.toLowerCase();
+    // O Autentique devolve a sócia primeiro, com link: o link gravado precisa ser o da creator.
+    let socia: "none" | "signed" = "none";
+    let creator: "none" | "signed" = "none";
+    const sentSigners: { email: string }[][] = [];
+    const fetcher: Fetcher = async (url, init) => {
+      const reply = (data: unknown) => ({ ok: true, status: 200, text: async () => JSON.stringify({ data }) });
+      if (init.body instanceof FormData) {
+        sentSigners.push(JSON.parse(String(init.body.get("operations"))).variables.signers);
+        return reply({ createDocument: { id: `doc-${randomUUID()}`, signatures: [{ public_id: "dono", action: null, link: null }, { public_id: "s2", email: "socia@empresa.test", action: { name: "SIGN" }, link: { short_link: "https://assina.ae/socia" } }, { public_id: "s1", email: creatorEmail, action: { name: "SIGN" }, link: { short_link: "https://assina.ae/creator" } }] } });
+      }
+      const q = JSON.parse(init.body as string) as { query: string; variables: { id?: string } };
+      if (q.query.includes("document(")) {
+        const at = (v: string) => (v === "signed" ? { created_at: "2026-12-10 18:00:00" } : null);
+        return reply({ document: { id: q.variables.id, files: { signed: null }, signatures: [{ public_id: "s2", email: "socia@empresa.test", action: { name: "SIGN" }, link: null, signed: at(socia), rejected: null }, { public_id: "s1", email: creatorEmail, action: { name: "SIGN" }, link: null, signed: at(creator), rejected: null }] } });
+      }
+      return s.aut.fetcher(url, init);
+    };
+    await runCreatorContractJob(prisma, r.creatorId, { fetcher, encKey });
+    expect(sentSigners[0]!.map((x) => x.email)).toEqual([creatorEmail, "socia@empresa.test"]);
+    const req = await prisma.contractRequest.findFirstOrThrow({ where: { creatorId: r.creatorId } });
+    expect(req.signLink).toBe("https://assina.ae/creator");
+
+    // Só a sócia assinou: continua esperando a creator.
+    socia = "signed";
+    expect(await checkContracts(prisma, s.brand.id, { fetcher, encKey, clientFor: shop, origin: "https://x.test" })).toMatchObject({ signed: 0 });
+    // A creator assinou: libera, mesmo se a sócia ainda não tivesse assinado.
+    socia = "none";
+    creator = "signed";
+    expect(await checkContracts(prisma, s.brand.id, { fetcher, encKey, clientFor: shop, origin: "https://x.test" })).toMatchObject({ signed: 1 });
+    expect(await prisma.creator.findUniqueOrThrow({ where: { id: r.creatorId } })).toMatchObject({ contractSigned: true });
+  });
+
+  it("o banco exige nome e e-mail juntos, e-mail em minúsculas", async () => {
+    const { brand } = await seedBrand(prisma);
+    await expectDbError(prisma.brand.update({ where: { id: brand.id }, data: { contractSignerName: "Fulana de Tal" } }), /Brand_contract_signer_pair/);
+    await expectDbError(prisma.brand.update({ where: { id: brand.id }, data: { contractSignerName: "Fulana de Tal", contractSignerEmail: "A@B.com" } }), /Brand_contract_signer_pair/);
+  });
+});

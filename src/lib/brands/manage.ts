@@ -29,6 +29,8 @@ export type BrandInput = {
   nfServiceDescription?: string;
   nfInstructions?: string;
   whatsappInstance?: string;
+  /** D-COSIGNER: quem assina pela empresa no Autentique (nome e e-mail; os dois vazios = só a creator). */
+  contractSigner?: { name: string; email: string };
   /** M4.4a: comissão e desconto padrão das aprovações novas, em % (ex.: "15" ou "12,5"). */
   defaultRate?: string;
   defaultDiscount?: string;
@@ -83,6 +85,7 @@ function clean(input: BrandInput) {
     ...(input.financeEmail !== undefined && { financeEmail: financeEmailOf(input.financeEmail) }),
     ...bankOf(input),
     ...(input.shipFrom !== undefined && { shipFrom: shipFromOf(input.shipFrom) }),
+    ...(input.contractSigner !== undefined && contractSignerOf(input.contractSigner)),
   };
   // M4.4a (D-BRANDLOGIN): padrões das aprovações novas (quem já é creator mantém a dela).
   const pct = (raw: string | undefined, label: string, max: number) => {
@@ -145,6 +148,16 @@ function shipFromOf(a: NonNullable<BrandInput["shipFrom"]>) {
 }
 
 /** D-NFMAIL: e-mail do financeiro, minúsculo; vazio = null. */
+/** D-COSIGNER: nome e e-mail juntos, ou os dois vazios. */
+function contractSignerOf(raw: { name: string; email: string }): { contractSignerName: string | null; contractSignerEmail: string | null } {
+  const name = raw.name.trim().replace(/\s+/g, " ").slice(0, 120);
+  const email = raw.email.trim().toLowerCase();
+  if (!name && !email) return { contractSignerName: null, contractSignerEmail: null };
+  if (!name || !name.includes(" ")) throw new BrandError("Quem assina pela empresa: informe o nome completo.");
+  if (email.length > 200 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new BrandError("Quem assina pela empresa: e-mail inválido.");
+  return { contractSignerName: name, contractSignerEmail: email };
+}
+
 function financeEmailOf(raw: string): string | null {
   const t = raw.trim().toLowerCase();
   if (!t) return null;
@@ -183,7 +196,7 @@ export async function createBrand(prisma: PrismaClient, actor: Actor | null, inp
 
 export async function updateBrand(prisma: PrismaClient, actor: Actor | null, brandId: string, input: BrandInput) {
   const manager = requireSuperAdmin(actor);
-  const before = await prisma.brand.findUnique({ where: { id: brandId }, select: { name: true, primaryColor: true, nfTakerDocument: true, legalName: true, storeUrl: true, nfServiceCode: true, nfServiceDescription: true, nfInstructions: true, whatsappInstance: true, approvalSuggestion: true, shopDiscountBps: true, financeEmail: true, bankConvenio: true, bankAgency: true, bankAgencyDv: true, bankAccount: true, bankAccountDv: true, shipFrom: true, defaultCommissionBps: true, defaultDiscountBps: true },
+  const before = await prisma.brand.findUnique({ where: { id: brandId }, select: { name: true, primaryColor: true, nfTakerDocument: true, legalName: true, storeUrl: true, nfServiceCode: true, nfServiceDescription: true, nfInstructions: true, whatsappInstance: true, contractSignerName: true, contractSignerEmail: true, approvalSuggestion: true, shopDiscountBps: true, financeEmail: true, bankConvenio: true, bankAgency: true, bankAgencyDv: true, bankAccount: true, bankAccountDv: true, shipFrom: true, defaultCommissionBps: true, defaultDiscountBps: true },
   });
   if (!before) throw new BrandError("Marca não encontrada.");
   const data = clean(input);
@@ -227,6 +240,8 @@ export async function brandList(prisma: PrismaClient, actor: Actor | null) {
       nfServiceDescription: true,
       nfInstructions: true,
       whatsappInstance: true,
+      contractSignerName: true,
+      contractSignerEmail: true,
       contractLock: true,
       productRequestsPausedAt: true,
       welcomeOneIds: true,

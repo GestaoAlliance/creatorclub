@@ -139,6 +139,8 @@ describe("encerrar parceria e distrato (D-DISTRATO, banco real)", () => {
     const r = await sendDistrato(prisma, s.actor, t.id, { fetcher: s.aut.fetcher, encKey, now: new Date("2026-12-01T13:00:00Z") });
     expect(r).toMatchObject({ email: s.account.email, sandbox: true });
     expect(s.aut.state.sent).toHaveLength(1);
+    // Sem quem assina pela empresa configurado (D-COSIGNER), só a creator assina.
+    expect(JSON.parse(String(s.aut.state.sent[0]!.get("operations"))).variables.signers.map((x: { email: string }) => x.email)).toEqual([s.account.email.toLowerCase()]);
     const sent = await prisma.creatorTermination.findUniqueOrThrow({ where: { id: t.id } });
     expect(sent.body).toContain("encerrado em 24 de novembro de 2026");
     expect(sent.body).toContain("contrato de 10 de junho de 2026");
@@ -177,6 +179,19 @@ describe("encerrar parceria e distrato (D-DISTRATO, banco real)", () => {
     const other = await setup();
     expect(await scheduleTermination(prisma, other.actor, other.creator.id, "2026-11-27", { clientFor: shop.clientFor, now })).toEqual({ immediate: false });
     expect((await prisma.creator.findUniqueOrThrow({ where: { id: other.creator.id } })).status).toBe("ACTIVE");
+  });
+
+  it("D-COSIGNER: distrato vai para a creator e para quem assina pela empresa", async () => {
+    const s = await setup();
+    await prisma.brand.update({ where: { id: s.brand.id }, data: { contractSignerName: "Sócia da Marca", contractSignerEmail: "socia@empresa.test" } });
+    const shop = fakeShopify();
+    await scheduleTermination(prisma, s.actor, s.creator.id, "2026-11-26", { clientFor: shop.clientFor, now: new Date("2026-11-26T19:20:00Z") });
+    await publishContract(prisma, s.sa, { brandId: s.brand.id, kind: "DISTRATO", title: "Termo de distrato", body: DISTRATO });
+    const t = (await terminationView(prisma, s.creator.id))!;
+    await sendDistrato(prisma, s.actor, t.id, { fetcher: s.aut.fetcher, encKey, now: new Date("2026-12-01T13:00:00Z") });
+    const signers = JSON.parse(String(s.aut.state.sent[0]!.get("operations"))).variables.signers as { name: string; email: string }[];
+    expect(signers).toEqual([{ name: expect.any(String), email: s.account.email.toLowerCase(), action: "SIGN" }, { name: "Sócia da Marca", email: "socia@empresa.test", action: "SIGN" }]);
+    expect((await prisma.creatorTermination.findUniqueOrThrow({ where: { id: t.id } })).signerEmail).toBe(s.account.email.toLowerCase());
   });
 
   it("travas do banco: distrato só depois de processado, cancelado não é processado, produto expirado tem data", async () => {

@@ -23,12 +23,12 @@ const pdf = (text: string) => new TextEncoder().encode(`%PDF-1.4\n${text}\n%%EOF
 
 /** Autentique falso (D-REALSTORE): `signedUrl` nulo simula o PDF ainda não pronto. */
 function fakeAutentique() {
-  const state = { signedUrl: "https://autentique.test/assinado.pdf" as string | null };
+  const state = { signedUrl: "https://autentique.test/assinado.pdf" as string | null, signatures: [] as unknown[] };
   const fetcher: Fetcher = async (_url, init) => {
     const q = JSON.parse(String(init.body)).query as string;
     const data = q.includes("me {")
       ? { me: { id: "acc", name: "Conta", email: "c@x.com" } }
-      : { document: { id: "d", files: { signed: state.signedUrl }, signatures: [] } };
+      : { document: { id: "d", files: { signed: state.signedUrl }, signatures: state.signatures } };
     return { ok: true, status: 200, text: async () => JSON.stringify({ data }) };
   };
   return { state, fetcher };
@@ -97,5 +97,17 @@ describe("PDF assinado do Autentique anexado sozinho (D-AUTOCONTRACTFILE, banco 
     await fetchSignedFiles(prisma, s.brand.id, { ...deps, download: async () => new TextEncoder().encode("html") });
     expect((await prisma.contractRequest.findUniqueOrThrow({ where: { id: signed.id } })).signedFileError).toMatch(/não é um PDF/);
     await expectDbError(prisma.contractRequest.update({ where: { id: signed.id }, data: { signedFileAttempts: 21 } }), /ContractRequest_signed_file_attempts/);
+  });
+
+  it("D-COSIGNER: falta a sócia assinar: espera sem gastar tentativa; assinou: guarda", async () => {
+    const s = await setup();
+    const signed = await s.request(s.creator.id);
+    const sig = (email: string, signed: boolean) => ({ public_id: email, email, action: { name: "SIGN" }, link: null, signed: signed ? { created_at: "2026-12-10 18:00:00" } : null, rejected: null });
+    s.aut.state.signatures = [sig("m@x.com", true), sig("socia@empresa.test", false)];
+    const deps = { fetcher: s.aut.fetcher, encKey, download: async () => pdf("assinado"), upload: async () => {} };
+    for (let i = 0; i < SIGNED_FILE_MAX_ATTEMPTS + 1; i++) expect(await fetchSignedFiles(prisma, s.brand.id, deps)).toMatchObject({ waiting: 1, saved: 0 });
+    expect(await prisma.contractRequest.findUniqueOrThrow({ where: { id: signed.id } })).toMatchObject({ signedFileId: null, signedFileAttempts: 0 });
+    s.aut.state.signatures = [sig("m@x.com", true), sig("socia@empresa.test", true)];
+    expect(await fetchSignedFiles(prisma, s.brand.id, deps)).toMatchObject({ saved: 1, waiting: 0 });
   });
 });

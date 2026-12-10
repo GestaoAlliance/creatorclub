@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { companyCosigners } from "./cosigner";
 import { releaseSignedLocks } from "@/lib/contracts/lock";
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
@@ -185,7 +186,8 @@ export async function sendCreatorContract(
         message: `Olá, ${firstName(fullName)}! Sua parceria com a ${c.brand.name} foi aprovada. Este é o seu contrato (data: ${longDate(now)}): confira os seus dados e assine.`,
         pdf,
         fileName: `contrato-${c.brand.slug}.pdf`,
-        signers: [{ name: fullName, email }],
+        // D-COSIGNER: a creator primeiro (o link de assinatura é o dela), depois quem assina pela empresa.
+        signers: [{ name: fullName, email }, ...(await companyCosigners(prisma, c.brandId, email))],
         sandbox: conn.sandbox,
       },
       deps.fetcher,
