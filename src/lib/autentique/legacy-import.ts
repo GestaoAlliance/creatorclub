@@ -146,7 +146,7 @@ export async function scanLegacyContracts(prisma: PrismaClient, brandId: string,
   const conn = await loadAutentique(prisma, brandId, deps.encKey);
   if (!conn) return out;
   const [brands, requests, terminations, known, creators, integration] = await Promise.all([
-    prisma.brand.findMany({ select: { id: true, name: true, slug: true, storeUrl: true } }),
+    prisma.brand.findMany({ select: { id: true, name: true, slug: true, storeUrl: true, contractSignerEmail: true } }),
     prisma.contractRequest.findMany({ select: { externalId: true } }),
     prisma.creatorTermination.findMany({ where: { externalId: { not: null } }, select: { externalId: true } }),
     prisma.autentiqueLegacyContract.findMany({ where: { brandId }, select: { externalId: true } }),
@@ -160,7 +160,9 @@ export async function scanLegacyContracts(prisma: PrismaClient, brandId: string,
   const own = brands.find((b) => b.id === brandId)!;
   const others = brands.filter((b) => b.id !== brandId);
   const account = integration?.externalId?.includes("@") ? integration.externalId : conn.account?.includes("@") ? conn.account : null;
-  const isBrand = (e: string) => brandEmail(e, own.storeUrl, account);
+  // D-COSIGNER: quem assina pela empresa (Marcas) também nunca é a creator (a Fátima incluiu a sócia nos antigos).
+  const cosigners = new Set(brands.map((b) => b.contractSignerEmail?.toLowerCase()).filter((e): e is string => Boolean(e)));
+  const isBrand = (e: string) => brandEmail(e, own.storeUrl, account) || cosigners.has(e);
 
   // D-LEGACYCROSS: documento de conta de outra marca só entra se for claramente desta (nome ou domínio de quem assinou).
   const take = async (docs: RawDoc[], source: string | null) => {

@@ -324,6 +324,22 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-435 — 2026-12-10 — Quem assina pela empresa nos contratos e distratos (D-COSIGNER)
+
+- Pedido da Fátima: na VermeFree e na Revita, a sócia assina pela empresa todo contrato e distrato novo pelo Autentique,
+  e o portal da creator continua liberando só com a assinatura dela. Os contratos antigos ela já ajustou à mão.
+- Marcas → seção nova "Quem assina pela empresa" (nome completo e e-mail; só o super admin muda; vazio = só a creator).
+  Colunas `Brand.contractSignerName` e `contractSignerEmail`, com a trava `Brand_contract_signer_pair` (os dois juntos,
+  e-mail em minúsculas).
+- Contrato e distrato vão para a creator e para quem assina pela empresa, ao mesmo tempo. O link de assinatura (WhatsApp
+  e portal) é o da creator, achado pelo e-mail. A liberação continua lendo só a assinatura da creator.
+- PDF assinado (D-AUTOCONTRACTFILE): só sai quando todos assinam. Enquanto falta a assinatura da empresa, espera sem
+  gastar tentativa; até lá "Meu contrato" fica sem o PDF.
+- Contratos antigos (D-LEGACYCONTRACT): o e-mail de quem assina pela empresa nunca conta como a assinatura da creator.
+- Depois do merge e do deploy: o super admin preenche a seção na VermeFree e na Revita (Botanika fica vazia).
+- Testes: `autentique-application`, `termination`, `signed-file`, `legacy-contracts` e `brand-assets` (casos novos).
+  typecheck, 452 unitários e 421 de integração passando; `prisma migrate diff` vazio.
+
 ### CP-434 — 2026-12-08 — Papel "Equipe": dar, trocar e tirar funções sem ser super admin (D-TEAMROLES)
 
 - Pedido do responsável: a Fátima dá funções às pessoas (ex.: Envio também na VermeFree) sem depender dele, mas sem

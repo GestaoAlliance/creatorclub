@@ -28,6 +28,7 @@ const input = (form: FormData) => ({
   defaultDiscount: String(form.get("defaultDiscount") ?? ""),
   ...(form.has("approvalSuggestion") ? { approvalSuggestion: String(form.get("approvalSuggestion") ?? "") } : {}),
   ...(form.has("shopDiscount") ? { shopDiscount: String(form.get("shopDiscount") ?? "") } : {}),
+  ...(form.has("contractSignerEmail") ? { contractSigner: { name: String(form.get("contractSignerName") ?? ""), email: String(form.get("contractSignerEmail") ?? "") } } : {}),
   ...(form.has("financeEmail") ? { financeEmail: String(form.get("financeEmail") ?? "") } : {}),
   ...Object.fromEntries((["bankConvenio", "bankAgency", "bankAgencyDv", "bankAccount", "bankAccountDv"] as const).filter((k) => form.has(k)).map((k) => [k, String(form.get(k) ?? "")])),
   // D-LABEL: remetente dos envios.

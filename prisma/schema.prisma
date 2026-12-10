@@ -99,6 +99,10 @@ model Brand {
   /// D-OLISTSHIP: forma de envio e forma de frete do pedido no Olist (Botanika: "Correios Log+ Extrema" / "PAC CORREIOS LOG+").
   olistShippingMethod       String?
   olistFreightForm          String?
+  /// D-COSIGNER: quem assina pela empresa no Autentique (contrato e distrato), junto com a creator; null = só a creator.
+  /// O portal libera só com a assinatura da creator.
+  contractSignerName        String?
+  contractSignerEmail       String?
   whatsappInstance          String? // M2.2 (D-WHATSAPP): instância da Evolution (n8n) que manda os avisos; null = só portal e e-mail
   nfTakerDocument           String? // D-NF: CNPJ do tomador da nota fiscal da creator
   legalName                 String? // razão social (recibo de pessoa física, D-PFRECEIPT)

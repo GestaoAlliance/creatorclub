@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { companyCosigners } from "@/lib/autentique/cosigner";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { addDaysKey, dayKey, distratoLinkMessage, distratoTextKinds, renderContract, startOfLocalDay, whatsappChatUrl, CONTRACT_TEXT_LABEL } from "@/domain";
 import type { Actor } from "@/lib/auth/actor";
@@ -220,7 +221,8 @@ export async function sendDistrato(prisma: PrismaClient, actor: Actor | null, te
         message: `Olá, ${fullName.split(" ")[0]}! Este é o termo de distrato da sua parceria com a ${t.brand.name} (encerrada em ${endDay.split("-").reverse().join("/")}): confira e assine.`,
         pdf: await contractPdf(doc.title, body),
         fileName: `distrato-${t.brand.slug}.pdf`,
-        signers: [{ name: fullName, email }],
+        // D-COSIGNER: a creator primeiro (o link de assinatura é o dela), depois quem assina pela empresa.
+        signers: [{ name: fullName, email }, ...(await companyCosigners(prisma, t.brandId, email))],
         sandbox: conn.sandbox,
       },
       deps.fetcher,

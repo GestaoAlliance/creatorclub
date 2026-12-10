@@ -26,13 +26,16 @@ type Values = {
   welcomeTwoIds?: string[];
   shopDiscount?: string;
   financeEmail?: string;
+  /** D-COSIGNER: quem assina pela empresa no Autentique. */
+  contractSignerName?: string;
+  contractSignerEmail?: string;
   bank?: { convenio: string; agency: string; agencyDv: string; account: string; accountDv: string };
   shipFrom?: { zip: string; street: string; number: string; complement: string; district: string; city: string; state: string; phone: string } | null;
 };
 
 /** Cadastrar marca nova ou editar uma existente (A1b). O endereço (slug) só se escolhe ao criar. */
 /** Seções do formulário (D-SETTINGSBOARD): na edição, só a seção escolhida aparece; as outras continuam no formulário (escondidas) e são salvas como estão. */
-export type BrandSection = "dados" | "padroes" | "financeiro" | "envio" | "kits" | "nota" | "whatsapp";
+export type BrandSection = "dados" | "padroes" | "financeiro" | "envio" | "kits" | "nota" | "whatsapp" | "assinatura";
 
 export function BrandForm({ initial, create = false, products = [], section }: { initial: Values; create?: boolean; products?: readonly { id: string; title: string; kitOption: boolean; sku?: string | null; stockQty?: number | null; stockError?: string | null }[]; section?: BrandSection }) {
   const titles = products.map((p) => p.title);
@@ -213,6 +216,22 @@ export function BrandForm({ initial, create = false, products = [], section }: {
           <textarea name="nfInstructions" defaultValue={initial.nfInstructions} placeholder="Ex.: não destacar ISS; emita no mesmo mês do pedido." rows={2} maxLength={1000} className={ui.input} />
         </label>
       </fieldset>
+      {/* D-COSIGNER: quem assina pela empresa no Autentique, junto com a creator (contrato e distrato). */}
+      {!create && (
+        <div hidden={hide("assinatura")} className="flex flex-col gap-3">
+          <p className={ui.hint}>Com nome e e-mail preenchidos, todo contrato e distrato novo desta marca vai pelo Autentique para a creator e para esta pessoa, ao mesmo tempo. O portal da creator libera só com a assinatura dela. Vazio = só a creator assina.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className={ui.label}>
+              Nome completo
+              <input name="contractSignerName" defaultValue={initial.contractSignerName ?? ""} className={ui.input} />
+            </label>
+            <label className={ui.label}>
+              E-mail
+              <input name="contractSignerEmail" type="email" defaultValue={initial.contractSignerEmail ?? ""} className={ui.input} />
+            </label>
+          </div>
+        </div>
+      )}
       {/* M2.2 (D-WHATSAPP): avisos à creator pelo WhatsApp da marca, via n8n + Evolution. */}
       <label hidden={hide("whatsapp")} className={ui.label}>
         Instância do WhatsApp para os avisos (Evolution, no n8n)

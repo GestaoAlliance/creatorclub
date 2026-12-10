@@ -52,7 +52,7 @@ export async function enqueueDueSignedFiles(prisma: PrismaClient, now = new Date
 
 /** Baixa e guarda os PDFs assinados da marca (até 20 por rodada). */
 export async function fetchSignedFiles(prisma: PrismaClient, brandId: string, deps: SignedFileDeps = {}) {
-  const out = { saved: 0, attached: 0, errors: 0 };
+  const out = { saved: 0, attached: 0, errors: 0, waiting: 0 };
   const reqs = await prisma.contractRequest.findMany({ where: { ...pendingWhere, brandId }, orderBy: { signedAt: "asc" }, take: 20, select: { id: true, externalId: true, creatorId: true } });
   if (!reqs.length) return out;
   const conn = await loadAutentique(prisma, brandId, deps.encKey);
@@ -60,6 +60,12 @@ export async function fetchSignedFiles(prisma: PrismaClient, brandId: string, de
   for (const req of reqs) {
     try {
       const doc = await getAutentiqueDocument(conn.token, req.externalId, deps.fetcher);
+      // D-COSIGNER: o PDF assinado só sai quando todos assinam; enquanto falta quem assina pela empresa, espera sem
+      // gastar tentativa (o portal já foi liberado pela assinatura da creator).
+      if (doc.signatures.some((s) => !s.signedAt && !s.rejectedAt)) {
+        out.waiting++;
+        continue;
+      }
       if (!doc.signedFileUrl) throw new Error("O Autentique ainda não tem o PDF assinado.");
       const pdf = await (deps.download ?? defaultDownload)(doc.signedFileUrl, conn.token);
       checkContractPdf(pdf);

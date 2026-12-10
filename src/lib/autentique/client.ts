@@ -50,7 +50,7 @@ const CREATE = `mutation createDocument($document: DocumentInput!, $signers: [Si
 
 /**
  * Envia o PDF para assinatura: o Autentique manda o e-mail para cada signatário. Devolve o id do documento e o link
- * de assinatura do primeiro signatário (para mandar também pelo WhatsApp, D-AUTENTIQUE2).
+ * de assinatura do primeiro signatário (a creator; D-COSIGNER) (para mandar também pelo WhatsApp, D-AUTENTIQUE2).
  */
 export async function createAutentiqueDocument(
   token: string,
@@ -73,12 +73,15 @@ export async function createAutentiqueDocument(
   form.append("map", JSON.stringify({ file: ["variables.file"] }));
   form.append("file", new Blob([input.pdf as BlobPart], { type: "application/pdf" }), input.fileName);
   const res = await fetcher(AUTENTIQUE_URL, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form });
-  type Raw = { createDocument: { id: string; signatures?: { public_id?: string; action: { name: string } | null; link: { short_link: string | null } | null }[] | null } };
+  type Raw = { createDocument: { id: string; signatures?: { public_id?: string; email?: string | null; action: { name: string } | null; link: { short_link: string | null } | null }[] | null } };
   const data = await parse<Raw>(res);
   const signers = (data.createDocument.signatures ?? []).filter((s) => s.action !== null);
-  const ready = signers.find((s) => s.link?.short_link)?.link?.short_link ?? null;
+  // D-COSIGNER: com mais de um signatário, o link é o do primeiro da lista enviada (a creator), achado pelo e-mail.
+  const firstEmail = input.signers[0]?.email.trim().toLowerCase();
+  const first = signers.find((s) => s.email?.trim().toLowerCase() === firstEmail) ?? signers[0];
+  const ready = first?.link?.short_link ?? null;
   // Quem recebe por e-mail vem sem link: o link de assinatura é pedido à parte (para o WhatsApp e o portal).
-  const signLink = ready ?? (signers[0]?.public_id ? await createSignLink(token, signers[0].public_id, fetcher).catch(() => null) : null);
+  const signLink = ready ?? (first?.public_id ? await createSignLink(token, first.public_id, fetcher).catch(() => null) : null);
   return { id: data.createDocument.id, signLink };
 }
 

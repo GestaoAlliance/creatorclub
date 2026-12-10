@@ -50,4 +50,19 @@ describe("marca: padrões e tela de entrar (M4.4a, D-BRANDLOGIN, banco real)", (
     await updateBrand(prisma, admin, brand.id, base); // sem os campos: não muda
     expect((await prisma.brand.findUniqueOrThrow({ where: { id: brand.id } })).defaultCommissionBps).toBe(1250);
   });
+
+  it("D-COSIGNER: quem assina pela empresa, nome e e-mail juntos; vazio tira", async () => {
+    const { brand } = await seedBrand(prisma);
+    const admin = await user("SUPER_ADMIN", null);
+    const base = { name: brand.name, primaryColor: "#18181B", legalName: "", cnpj: "" };
+    await updateBrand(prisma, admin, brand.id, { ...base, contractSigner: { name: "  Sócia   da Marca ", email: " Socia@Empresa.TEST " } });
+    const pick = { contractSignerName: true, contractSignerEmail: true } as const;
+    expect(await prisma.brand.findUniqueOrThrow({ where: { id: brand.id }, select: pick })).toEqual({ contractSignerName: "Sócia da Marca", contractSignerEmail: "socia@empresa.test" });
+    await expect(updateBrand(prisma, admin, brand.id, { ...base, contractSigner: { name: "Sócia", email: "socia@empresa.test" } })).rejects.toThrow(/nome completo/);
+    await expect(updateBrand(prisma, admin, brand.id, { ...base, contractSigner: { name: "Sócia da Marca", email: "" } })).rejects.toThrow(/e-mail inválido/);
+    await updateBrand(prisma, admin, brand.id, base); // sem os campos: não muda
+    expect((await prisma.brand.findUniqueOrThrow({ where: { id: brand.id }, select: pick })).contractSignerEmail).toBe("socia@empresa.test");
+    await updateBrand(prisma, admin, brand.id, { ...base, contractSigner: { name: "", email: "" } });
+    expect(await prisma.brand.findUniqueOrThrow({ where: { id: brand.id }, select: pick })).toEqual({ contractSignerName: null, contractSignerEmail: null });
+  });
 });
