@@ -274,9 +274,10 @@ function Sub({ i, doc }: { i: QueueItem; doc: string }) {
         ) : (
           <span className={`${small} font-medium text-red-700 dark:text-red-400`}>
             <AlertTriangle className="mr-0.5 inline size-3" />Não bate{diff !== null ? <>: {diff > 0 ? "+" : "−"} <M>{formatBRL(Math.abs(diff))}</M></> : ""}
-            {c.reasons.map((x) => <span key={x.label} className="block font-normal text-amber-800 dark:text-amber-300"><Search className="mr-1 inline size-3" />{x.cents < 0 ? "−" : "+"} <M>{formatBRL(Math.abs(x.cents))}</M> {x.label}</span>)}
           </span>
         )}
+        {/* D-PAYACCOUNT: a conta inteira, mês a mês e com o porquê, sempre aberta quando não bate. */}
+        {!c.matches && c.account.length > 0 && <Account c={c} />}
         {!c.hasPix && <span className={`${small} font-medium text-amber-800 dark:text-amber-300`}>sem chave Pix</span>}
       </>
     );
@@ -312,6 +313,28 @@ function Sub({ i, doc }: { i: QueueItem; doc: string }) {
       {p.bankRejected && <span className={`${small} font-medium text-red-700 dark:text-red-400`}>Banco recusou: {p.bankRejected}{p.pixChangedAfterBank ? " · chave trocada depois" : " · chave ainda não trocada"}</span>}
       {odd && <span className={`${small} font-semibold text-red-700 dark:text-red-400`}>A conta não fecha: abra antes de aprovar ou pagar</span>}
     </>
+  );
+}
+
+/** D-PAYACCOUNT: como o sistema chegou no valor, linha a linha, com o motivo de cada uma. */
+function Account({ c }: { c: NonNullable<QueueItem["check"]> }) {
+  return (
+    <span className="mt-1 block max-w-xl rounded-xl bg-stone-500/5 px-2.5 py-2 text-[11px] leading-snug dark:bg-white/5">
+      <span className="block font-medium text-stone-700 dark:text-stone-200"><Search className="mr-1 inline size-3" />Como chegamos em <M>{formatBRL(c.systemCents)}</M>:</span>
+      {c.account.map((x, n) => (
+        <span key={n} className="mt-1 block">
+          <span className="flex gap-2">
+            <span className={`w-24 shrink-0 text-right tabular-nums font-medium ${x.cents < 0 ? "text-red-700 dark:text-red-400" : ""}`}>{x.cents < 0 ? "−" : "+"} <M>{formatBRL(Math.abs(x.cents))}</M></span>
+            <span className="font-medium">{x.label}</span>
+          </span>
+          {x.notes.map((t, k) => <span key={k} className="block pl-[6.5rem] text-stone-500">{t}</span>)}
+        </span>
+      ))}
+      <span className="mt-1 flex gap-2 border-t border-stone-300/50 pt-1 font-semibold dark:border-white/10">
+        <span className="w-24 shrink-0 text-right tabular-nums">= <M>{formatBRL(c.systemCents)}</M></span>
+        <span>valor do saque</span>
+      </span>
+    </span>
   );
 }
 

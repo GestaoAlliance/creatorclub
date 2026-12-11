@@ -16,6 +16,9 @@ export class PayCheckError extends Error {}
 
 export const MATCH_TOLERANCE_CENTS = 100;
 
+/** Uma linha da conta do saque, com o porquê (D-PAYACCOUNT). */
+export type AccountLine = { label: string; cents: number; notes: string[] };
+
 export type CheckState = { status: "CHECKED" | "REVIEW"; amountCents: number; at: Date; by: string | null; note: string | null; stale: boolean };
 
 export type CheckRow = {
@@ -37,10 +40,64 @@ export type CheckRow = {
   matches: boolean;
   /** Por que o valor no sistema é diferente do esperado. */
   reasons: { label: string; cents: number }[];
+  /** D-PAYACCOUNT: a conta inteira do valor, mês a mês, com o motivo de cada linha (soma = systemCents). */
+  account: AccountLine[];
   check: CheckState | null;
 };
 
 const ORDER = new Set(["COMMISSION", "REVERSAL"]);
+const OTHER_TYPES = ["PRIZE", "ADJUSTMENT", "OPENING_BALANCE", "WITHDRAWAL", "PURCHASE"] as const;
+const ACCOUNT_LABEL: Record<string, string> = {
+  PRIZE: "Prêmios de campanha",
+  ADJUSTMENT: "Ajustes da equipe",
+  OPENING_BALANCE: "Já recebeu antes do Creator Club",
+  WITHDRAWAL: "Saques já pagos pelo Creator Club",
+  PURCHASE: "Compras com o saldo",
+};
+type NoteEntry = { type: string; amountCents: number; note: string | null; createdAt: Date };
+
+/**
+ * D-PAYACCOUNT: a conta do valor do saque linha a linha, com o porquê de cada uma: comissão de cada mês (com as vendas
+ * do mês e o estorno separado), e cada pagamento antigo, saque e ajuste com a data e a anotação da equipe.
+ */
+export function accountLines(
+  lines: readonly NfLine[],
+  opts: {
+    month: string;
+    rateBps: number | null;
+    salesOf: (m: string) => number;
+    orders: readonly { type: string; amountCents: number; month?: string | null }[];
+    others: readonly NoteEntry[];
+    timeZone: string;
+  },
+): AccountLine[] {
+  const day = new Intl.DateTimeFormat("pt-BR", { timeZone: opts.timeZone, day: "2-digit", month: "2-digit", year: "numeric" });
+  const pct = opts.rateBps === null ? null : `${(opts.rateBps / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
+  const out: AccountLine[] = [];
+  for (const l of lines) {
+    if (l.key === "RESERVED") continue;
+    const notes: string[] = [];
+    if (l.key.startsWith("c:") && l.month) {
+      const m = l.month;
+      const sales = opts.salesOf(m);
+      if (m === opts.month) notes.push(pct ? `vendas de ${monthNamePt(m)} ${formatBRL(sales)} × ${pct}` : `vendas de ${monthNamePt(m)} ${formatBRL(sales)}`);
+      else notes.push(`vendas de ${monthNamePt(m)} ${formatBRL(sales)}; comissão desse mês que entra neste saque`);
+      const inMonth = opts.orders.filter((e) => e.month === m);
+      const comm = inMonth.filter((e) => e.type === "COMMISSION").reduce((t, e) => t + e.amountCents, 0);
+      const rev = inMonth.filter((e) => e.type === "REVERSAL").reduce((t, e) => t + e.amountCents, 0);
+      if (rev !== 0 && comm + rev === l.cents) notes.push(`${formatBRL(comm)} de comissão − ${formatBRL(-rev)} de estorno (pedido reembolsado ou cancelado)`);
+      out.push({ label: `Comissão de ${monthNamePt(m)}`, cents: l.cents, notes });
+    } else if (l.key.startsWith("e:")) {
+      out.push({ label: l.label, cents: l.cents, notes: ["pedido reembolsado ou cancelado"] });
+    } else if (l.key in ACCOUNT_LABEL) {
+      for (const e of opts.others.filter((x) => x.type === l.key)) notes.push(`${formatBRL(Math.abs(e.amountCents))} lançado em ${day.format(e.createdAt)}${e.note?.trim() ? `: ${e.note.trim()}` : ""}`);
+      out.push({ label: ACCOUNT_LABEL[l.key]!, cents: l.cents, notes });
+    } else {
+      out.push({ label: l.label, cents: l.cents, notes: ["diferença sem lançamento que explique: avisar o Pedro"] });
+    }
+  }
+  return out;
+}
 
 export const expectedOf = (salesCents: number, rateBps: number | null) => (rateBps === null ? null : Math.round((salesCents * rateBps) / 10_000));
 export const isMatch = (systemCents: number, expectedCents: number | null) => expectedCents !== null && Math.abs(systemCents - expectedCents) <= MATCH_TOLERANCE_CENTS;
@@ -57,14 +114,15 @@ export async function payCheckRows(prisma: PrismaClient, brandId: string, kind: 
   const list = creators.filter((c) => !isUgcOnly(c.categories));
   const ids = list.map((c) => c.id);
   if (ids.length === 0) return { month: lastClosed, rows: [] };
-  const [entries, open, released, sales, policies, withdrawals, checks] = await Promise.all([
+  const [entries, open, released, sales, policies, withdrawals, checks, noteRows] = await Promise.all([
     ledgerEntriesWithMonth(prisma, ids, tz),
     openReservations(prisma, { creatorId: { in: ids } }),
     releasedThroughFor(prisma, ids),
     salesByMonth(prisma, ids, tz),
     prisma.commissionPolicy.findMany({ where: { creatorId: { in: ids }, confirmedAt: { not: null } }, orderBy: { validFrom: "desc" }, select: { creatorId: true, rateBps: true, validFrom: true, validTo: true } }),
-    prisma.withdrawal.findMany({ where: { creatorId: { in: ids }, status: { in: ["REQUESTED", "APPROVED"] } }, orderBy: { requestedAt: "asc" }, select: { id: true, creatorId: true, status: true, amountCents: true, referenceMonth: true, breakdown: true } }),
+    prisma.withdrawal.findMany({ where: { creatorId: { in: ids }, status: { in: ["REQUESTED", "APPROVED"] } }, orderBy: { requestedAt: "asc" }, select: { id: true, creatorId: true, status: true, amountCents: true, referenceMonth: true, breakdown: true, requestedAt: true } }),
     prisma.payoutCheck.findMany({ where: { creatorId: { in: ids } }, orderBy: { createdAt: "desc" }, select: { creatorId: true, month: true, status: true, amountCents: true, createdAt: true, createdById: true, note: true } }),
+    prisma.ledgerEntry.findMany({ where: { creatorId: { in: ids }, type: { in: [...OTHER_TYPES] }, createdAt: { lte: now } }, orderBy: { createdAt: "asc" }, select: { creatorId: true, type: true, amountCents: true, note: true, createdAt: true } }),
   ]);
   const users = new Map(
     (await prisma.user.findMany({ where: { id: { in: [...new Set(checks.map((c) => c.createdById))] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]),
@@ -107,6 +165,15 @@ export async function payCheckRows(prisma: PrismaClient, brandId: string, kind: 
     if (expectedCents !== null && Math.abs(commissionCents - expectedCents) > MATCH_TOLERANCE_CENTS) {
       reasons.unshift({ label: `comissão lançada em ${monthNamePt(month)} é diferente de vendas × % (estorno, pedido com outro cupom antes ou taxa diferente no mês)`, cents: commissionCents - expectedCents });
     }
+    const account = accountLines(lines, {
+      month,
+      rateBps,
+      salesOf: (m) => sales.get(c.id)?.get(m) ?? 0,
+      orders: mine.filter((e) => ORDER.has(e.type)),
+      // O saque pedido guarda a conta do dia do pedido: só o que já existia naquele dia.
+      others: noteRows.filter((e) => e.creatorId === c.id && (!w || e.createdAt <= w.requestedAt)),
+      timeZone: tz,
+    });
     const last = checks.find((k) => k.creatorId === c.id && k.month === month) ?? null;
     rows.push({
       creatorId: c.id,
@@ -122,6 +189,7 @@ export async function payCheckRows(prisma: PrismaClient, brandId: string, kind: 
       withdrawal: w ? { id: w.id, status: w.status as "REQUESTED" | "APPROVED" } : null,
       matches: isMatch(systemCents, expectedCents),
       reasons,
+      account,
       check: last ? { status: last.status, amountCents: last.amountCents, at: last.createdAt, by: users.get(last.createdById) ?? null, note: last.note, stale: last.amountCents !== systemCents } : null,
     });
   }
@@ -156,7 +224,14 @@ export function reviewText(r: CheckRow, brandName: string): string {
     `No Creator Club: *${formatBRL(r.systemCents)}*${r.withdrawal ? " (saque pedido)" : ""}`,
     `Diferença: ${r.expectedCents === null ? "—" : formatBRL(r.systemCents - r.expectedCents)}`,
   ];
-  if (r.reasons.length) lines.push("", "_O que o sistema mostra:_", ...r.reasons.map((x) => `• ${x.label}: ${x.cents < 0 ? "−" : "+"} ${formatBRL(Math.abs(x.cents))}`));
+  if (r.account.length) {
+    lines.push("", "_Como chegamos no valor:_");
+    for (const x of r.account) {
+      lines.push(`• ${x.label}: ${x.cents < 0 ? "−" : "+"} ${formatBRL(Math.abs(x.cents))}`);
+      for (const n of x.notes) lines.push(`   ${n}`);
+    }
+    lines.push(`= *${formatBRL(r.systemCents)}*`);
+  }
   lines.push("", "Pode analisar por que está diferente?");
   return lines.join("\n");
 }

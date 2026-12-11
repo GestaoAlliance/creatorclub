@@ -324,6 +324,19 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-436 — 2026-12-11 — Conta do saque explicada mês a mês na conferência (D-PAYACCOUNT)
+
+- Pedido do responsável: na fila "0. Conferir" de Pagamentos, todo valor que não bate com "vendas do mês × %" mostra
+  a conta inteira, sempre aberta (também em "Em análise com o Pedro", onde antes os motivos sumiam): comissão de cada
+  mês com as vendas do mês, estorno separado da comissão, e cada "já recebeu antes do Creator Club", saque pago,
+  ajuste e prêmio com a data do lançamento e a anotação da equipe; no fim, "= valor do saque".
+- Saque pedido: a conta é a que o sistema gravou no pedido, com as anotações que já existiam naquele dia.
+- O texto de "Mandar para o Pedro" traz a mesma conta.
+- `accountLines` em `src/lib/payouts/check.ts` (campo `account` da linha); tela em `pagamentos/[tipo]/queue.tsx`.
+- Testes: typecheck, 452 unitários, 422 de integração (novo caso com mês antigo, estorno e pagamento antes do Creator Club).
+- Conferência dos 32 "em análise" (22 Botanika, 10 VermeFree) feita no banco e explicada à equipe: em todos, a
+  diferença é comissão de meses anteriores, ajuste ou estorno, menos o que já foi pago; nenhum erro de cálculo.
+
 ### CP-435 — 2026-12-10 — Quem assina pela empresa nos contratos e distratos (D-COSIGNER)
 
 - Pedido da Fátima: na VermeFree e na Revita, a sócia assina pela empresa todo contrato e distrato novo pelo Autentique,
