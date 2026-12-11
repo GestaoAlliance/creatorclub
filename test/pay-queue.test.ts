@@ -5,7 +5,7 @@ import type { PayRow } from "@/lib/payouts/month-board";
 
 const check = (id: string, o: Partial<CheckRow> = {}): CheckRow => ({
   creatorId: id, name: id, phone: null, hasPix: true, month: "2026-10", salesCents: 100_000, rateBps: 1500, expectedCents: 15_000, commissionCents: 15_000,
-  systemCents: 15_000, withdrawal: null, matches: true, reasons: [], check: null, ...o,
+  systemCents: 15_000, withdrawal: null, matches: true, reasons: [], account: [], check: null, ...o,
 });
 const pay = (id: string, creatorId: string, o: Partial<PayRow> = {}): PayRow => ({
   key: `w:${id}`, withdrawalId: id, creatorId, month: "2026-10", name: creatorId, document: null, pixKey: null, salesCents: 0, rateBps: null, commissionCents: 0,
