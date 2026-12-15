@@ -294,6 +294,10 @@ model CreatorAccount {
   phone             String?
   cpf               String?
   cnpj              String?
+  /// D-COMPANYOWNER: o CNPJ é de outra pessoa (ex.: a empresa da esposa). Ela assina o contrato junto (nome, CPF e e-mail).
+  companyOwnerName  String?
+  companyOwnerCpf   String?
+  companyOwnerEmail String?
   /// D-ALELOCARD: nome da mãe (só pessoa física; a Alelo pede para emitir o cartão onde ela recebe).
   motherName        String?
   /// D-PJADDR: regime do CNPJ (MEI, SIMPLES, OUTRO); fora do MEI os produtos vão para o endereço do CNPJ.
@@ -1468,6 +1472,8 @@ model ContractRequest {
   sandbox            Boolean               @default(false)
   signerName         String
   signerEmail        String
+  /// D-COMPANYOWNER: dona do CNPJ que também precisa assinar (a parceria só começa com as duas assinaturas).
+  ownerSignerEmail   String?
   body               String
   bodySha256         String
   pendingCouponCode  String?

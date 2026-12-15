@@ -324,6 +324,19 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-437 — 2026-12-15 — CNPJ de outra pessoa: contrato com duas assinaturas (D-COMPANYOWNER; aguarda OK)
+
+- Pedido da Fátima (creator médico que só emite nota pelo CNPJ da esposa); responsável: "Duas assinaturas", a equipe
+  preenche na ficha, ativa só depois das duas, texto espera a Vanessa.
+- Ficha → dados fiscais: "CNPJ é de outra pessoa?" abre nome, CPF e e-mail da dona; mostra "Dona do CNPJ … (assina o
+  contrato junto)"; "Remover" volta ao normal. Só quem vê dados fiscais e edita creators; registro `creator.company_owner`.
+- Contrato: tipo novo `INFLUENCER_PJ_TERCEIRO` (campos `{{REPRESENTANTE}}`, `{{REPRESENTANTE_CPF}}`); Autentique para
+  creator + dona (+ quem assina pela marca); `ownerSignerEmail` no pedido; ativa só com as duas; recusa da dona recusa.
+- Banco: migração `20261225090000_company_owner` (trava `CreatorAccount_company_owner_all`; tipo novo em
+  `ContractDocument_valid`); diff do Prisma vazio.
+- Testes: typecheck, 457 unitários, 424 de integração (2 novos: fluxo completo e travas).
+- Pendente: texto da VermeFree (rascunho pronto) só é publicado depois da revisão da Vanessa.
+
 ### CP-436 — 2026-12-11 — Conta do saque explicada mês a mês na conferência (D-PAYACCOUNT)
 
 - Pedido do responsável: na fila "0. Conferir" de Pagamentos, todo valor que não bate com "vendas do mês × %" mostra

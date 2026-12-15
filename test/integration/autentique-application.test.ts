@@ -22,6 +22,7 @@ import type { WhatsAppMessage } from "@/lib/notifications/whatsapp";
 import { actionQueue } from "@/lib/actions/queue";
 import { approveApplication, listApplications, receiveApplication } from "@/lib/onboarding/applications";
 import { listCreators } from "@/lib/creators/profile";
+import { CompanyOwnerError, setCompanyOwner } from "@/lib/creators/company-owner";
 import type { ShopifyClient } from "@/lib/shopify/client";
 import { expectDbError, letters, seedBrand, testClient } from "./fixtures";
 
@@ -416,5 +417,80 @@ describe("quem assina pela empresa (D-COSIGNER, banco real)", () => {
     const { brand } = await seedBrand(prisma);
     await expectDbError(prisma.brand.update({ where: { id: brand.id }, data: { contractSignerName: "Fulana de Tal" } }), /Brand_contract_signer_pair/);
     await expectDbError(prisma.brand.update({ where: { id: brand.id }, data: { contractSignerName: "Fulana de Tal", contractSignerEmail: "A@B.com" } }), /Brand_contract_signer_pair/);
+  });
+});
+
+describe("CNPJ de outra pessoa: duas assinaturas (D-COMPANYOWNER, banco real)", () => {
+  it("equipe informa a dona do CNPJ; contrato próprio vai para as duas; ativa só com as duas; recusa da dona conta", async () => {
+    const s = await setup();
+    await publishContract(prisma, s.sa, { brandId: s.brand.id, kind: "INFLUENCER_PJ", title: "Contrato PJ", body: `INFLUENCER_PJ. ${BODY}` });
+    const app = await apply(s.brand.slug, { "Vai receber como:": "Empresa (CNPJ)", "CNPJ: ": "11.222.333/0001-81" });
+    const r = await approveApplication(prisma, s.gestao, { applicationId: app.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: false, welcomeWithVideos: false }, shop);
+    await runCreatorContractJob(prisma, r.creatorId, { fetcher: s.aut.fetcher, encKey });
+    await prisma.contractRequest.updateMany({ where: { creatorId: r.creatorId }, data: { status: "CANCELLED" } });
+
+    // Validações: CPF e e-mail da própria creator não valem; Hunter não mexe.
+    const hunter = await s.mk("HUNTER");
+    const owner = { name: "Ana Pereira Souza", cpf: "111.444.777-35", email: "Ana.Dona@Empresa.test" };
+    await expect(setCompanyOwner(prisma, hunter, r.creatorId, owner)).rejects.toThrow(/Sem permissão/);
+    await expect(setCompanyOwner(prisma, s.gestao, r.creatorId, { ...owner, cpf: "529.982.247-25" })).rejects.toThrow(CompanyOwnerError);
+    await setCompanyOwner(prisma, s.gestao, r.creatorId, owner);
+    const acc = (await prisma.creator.findUniqueOrThrow({ where: { id: r.creatorId }, include: { account: true } })).account;
+    expect(acc).toMatchObject({ companyOwnerName: "Ana Pereira Souza", companyOwnerCpf: "11144477735", companyOwnerEmail: "ana.dona@empresa.test" });
+    expect(await prisma.auditLog.count({ where: { action: "creator.company_owner", entityId: acc.id } })).toBe(1);
+
+    // Sem o texto de CNPJ de outra pessoa publicado: não cai no PJ comum.
+    await expect(sendCreatorContract(prisma, s.gestao, r.creatorId, { fetcher: s.aut.fetcher, encKey })).rejects.toThrow(/CNPJ de outra pessoa/);
+    await publishContract(prisma, s.sa, { brandId: s.brand.id, kind: "INFLUENCER_PJ_TERCEIRO", title: "Contrato PJ terceiro", body: `TERCEIRO {{REPRESENTANTE}} {{REPRESENTANTE_CPF}}. ${BODY}` });
+
+    const creatorEmail = acc.email.toLowerCase();
+    const st: Record<string, "none" | "signed" | "rejected"> = { creator: "none", dona: "none" };
+    const sentSigners: { email: string }[][] = [];
+    const fetcher: Fetcher = async (url, init) => {
+      const reply = (data: unknown) => ({ ok: true, status: 200, text: async () => JSON.stringify({ data }) });
+      if (init.body instanceof FormData) {
+        sentSigners.push(JSON.parse(String(init.body.get("operations"))).variables.signers);
+        return reply({ createDocument: { id: `doc-${randomUUID()}`, signatures: [{ public_id: "dono", action: null, link: null }, { public_id: "s1", email: creatorEmail, action: { name: "SIGN" }, link: { short_link: "https://assina.ae/creator" } }, { public_id: "s2", email: "ana.dona@empresa.test", action: { name: "SIGN" }, link: { short_link: "https://assina.ae/dona" } }] } });
+      }
+      const q = JSON.parse(init.body as string) as { query: string; variables: { id?: string } };
+      if (q.query.includes("document(")) {
+        const sig = (v: string) => ({ signed: v === "signed" ? { created_at: "2026-12-15 18:00:00" } : null, rejected: v === "rejected" ? { created_at: "2026-12-15 18:00:00", reason: "Não sou sócia" } : null });
+        return reply({ document: { id: q.variables.id, files: { signed: null }, signatures: [{ public_id: "s1", email: creatorEmail, action: { name: "SIGN" }, link: null, ...sig(st.creator!) }, { public_id: "s2", email: "ana.dona@empresa.test", action: { name: "SIGN" }, link: null, ...sig(st.dona!) }] } });
+      }
+      return s.aut.fetcher(url, init);
+    };
+    const sent = await sendCreatorContract(prisma, s.gestao, r.creatorId, { fetcher, encKey });
+    expect(sentSigners[0]!.map((x) => x.email)).toEqual([creatorEmail, "ana.dona@empresa.test"]);
+    const req = await prisma.contractRequest.findUniqueOrThrow({ where: { id: sent!.requestId } });
+    expect(req).toMatchObject({ ownerSignerEmail: "ana.dona@empresa.test", signLink: "https://assina.ae/creator" });
+    expect(req.body).toContain("TERCEIRO Ana Pereira Souza 111.444.777-35");
+
+    // Só a creator assinou: espera a dona.
+    st.creator = "signed";
+    expect(await checkContracts(prisma, s.brand.id, { fetcher, encKey, clientFor: shop, origin: "https://x.test" })).toMatchObject({ signed: 0 });
+    expect(await prisma.creator.findUniqueOrThrow({ where: { id: r.creatorId } })).toMatchObject({ contractSigned: false });
+    // A dona recusou: o contrato fica recusado, com o motivo dela.
+    st.dona = "rejected";
+    expect(await checkContracts(prisma, s.brand.id, { fetcher, encKey, clientFor: shop, origin: "https://x.test" })).toMatchObject({ rejected: 1 });
+    expect((await prisma.contractRequest.findUniqueOrThrow({ where: { id: req.id } })).rejectReason).toMatch(/Dona do CNPJ recusou: Não sou sócia/);
+
+    // Reenviado: as duas assinaram, libera.
+    st.creator = "none";
+    st.dona = "none";
+    const again = await sendCreatorContract(prisma, s.gestao, r.creatorId, { fetcher, encKey });
+    st.creator = "signed";
+    st.dona = "signed";
+    expect(await checkContracts(prisma, s.brand.id, { fetcher, encKey, clientFor: shop, origin: "https://x.test" })).toMatchObject({ signed: 1 });
+    expect(await prisma.contractRequest.findUniqueOrThrow({ where: { id: again!.requestId } })).toMatchObject({ status: "SIGNED" });
+    expect(await prisma.creator.findUniqueOrThrow({ where: { id: r.creatorId } })).toMatchObject({ contractSigned: true });
+  });
+
+  it("o banco exige os três dados juntos, CPF com 11 dígitos e e-mail em minúsculas", async () => {
+    const { creator } = await seedBrand(prisma);
+    const where = { id: creator.accountId };
+    await expectDbError(prisma.creatorAccount.update({ where, data: { companyOwnerName: "Ana" } }), /CreatorAccount_company_owner_all/);
+    await expectDbError(prisma.creatorAccount.update({ where, data: { companyOwnerName: "Ana", companyOwnerCpf: "123", companyOwnerEmail: "a@b.com" } }), /CreatorAccount_company_owner_all/);
+    await expectDbError(prisma.creatorAccount.update({ where, data: { companyOwnerName: "Ana", companyOwnerCpf: "11144477735", companyOwnerEmail: "A@b.com" } }), /CreatorAccount_company_owner_all/);
+    await expectDbError(prisma.contractDocument.create({ data: { brandId: creator.brandId, kind: "OUTRO", version: 1, title: "t", body: "b", createdById: "x" } }), /ContractDocument_valid/);
   });
 });

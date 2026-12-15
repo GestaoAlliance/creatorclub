@@ -30,6 +30,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { assertCanAttach, assertUploadId, attachAndRelease, CONTRACT_BUCKET, ContractFileError, contractFilePath, MAX_CONTRACT_BYTES } from "@/lib/contracts/attachment";
 import { ContractSendError } from "@/lib/autentique/applications";
 import { changePixKey, PixError } from "@/lib/creators/pix";
+import { CompanyOwnerError, setCompanyOwner } from "@/lib/creators/company-owner";
 import { ShipmentError, staffUpdateAddress } from "@/lib/shipments/shipments";
 import { cancelTermination, scheduleTermination, sendDistrato, TerminationError } from "@/lib/creators/termination";
 
@@ -41,7 +42,7 @@ async function run(id: string, fn: () => Promise<State | void>, ok: string): Pro
     revalidatePath(`/admin/creators/${id}`);
     return r ?? { ok };
   } catch (error) {
-    if (error instanceof ProfileError || error instanceof ReviewError || error instanceof TeamError || error instanceof AdjustError || error instanceof OpeningError || error instanceof RateFixError || error instanceof ContractError || error instanceof CouponCreateError || error instanceof UgcError || error instanceof NoteError || error instanceof DiscountChangeError || error instanceof TagError || error instanceof ArchiveError || error instanceof OriginError || error instanceof ContractFileError || error instanceof ContractSendError || error instanceof PixError || error instanceof ShipmentError || error instanceof TerminationError) {
+    if (error instanceof ProfileError || error instanceof ReviewError || error instanceof TeamError || error instanceof AdjustError || error instanceof OpeningError || error instanceof RateFixError || error instanceof ContractError || error instanceof CouponCreateError || error instanceof UgcError || error instanceof NoteError || error instanceof DiscountChangeError || error instanceof TagError || error instanceof ArchiveError || error instanceof OriginError || error instanceof ContractFileError || error instanceof ContractSendError || error instanceof PixError || error instanceof CompanyOwnerError || error instanceof ShipmentError || error instanceof TerminationError) {
       return { error: error.message };
     }
     throw error;
@@ -299,6 +300,16 @@ export async function pixAction(_p: State, form: FormData): Promise<State> {
     const r = await changePixKey(db(), { kind: "staff", actor: await currentActor(), reason: String(form.get("reason") ?? "") }, id, String(form.get("pixKey") ?? ""));
     return { ok: `Chave trocada para ${r.masked}. A creator recebe um aviso.` };
   }, "Chave trocada.");
+}
+
+/** D-COMPANYOWNER: dona do CNPJ quando a empresa é de outra pessoa (os 3 campos vazios = a creator é a dona). */
+export async function companyOwnerAction(_p: State, form: FormData): Promise<State> {
+  const id = String(form.get("creatorId"));
+  const f = (k: string) => String(form.get(k) ?? "");
+  return run(id, async () => {
+    const owner = await setCompanyOwner(db(), await currentActor(), id, { name: f("ownerName"), cpf: f("ownerCpf"), email: f("ownerEmail") });
+    return { ok: owner ? "Dona do CNPJ salva. O próximo contrato vai para as duas assinarem." : "Dona do CNPJ removida: o contrato volta a ir só para a creator." };
+  }, "Salvo.");
 }
 
 /** D-ADDRSTAFF: a Gestão ou o Envio corrige o endereço. */
