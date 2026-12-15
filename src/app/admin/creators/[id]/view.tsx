@@ -1,4 +1,4 @@
-import { AddressForm, PixForm } from "./data-forms";
+import { AddressForm, CompanyOwnerForm, PixForm } from "./data-forms";
 import type { CreatorReturn } from "@/lib/reports/creator-return";
 import { ArrowLeft, ClipboardCheck, FileSignature, Eye, History, Mail, MapPin, Percent, Receipt, Scale, Ticket, TrendingUp, UserRound, Sparkles, FileText, Play, KeyRound } from "lucide-react";
 import { CopyButton } from "@/components/portal/copy-button";
@@ -18,7 +18,7 @@ import { LEDGER_LABEL, OPENING_TAB, statementTabLabel, type creatorStatement } f
 import { STATUS_LABEL, type creatorProfile } from "@/lib/creators/profile";
 import type { creatorTermsStatus } from "@/lib/terms/terms";
 import type { creatorContractSignature } from "@/lib/contracts/sign";
-import { CONTRACT_KIND_LABEL, type ContractKind } from "@/domain";
+import { CONTRACT_KIND_LABEL, formatCpf, type ContractKind } from "@/domain";
 import { CategoriesForm, PricingEditor, AdjustForm, ChecklistForm, ContactForm, CouponCreateForm, InviteButton, NoteForm, RateChangeForm, RateFixForm, ReviewedButton, StatusForm, ArchiveForm, ReturnForm, LockForm, TerminationForm, type TerminationInfo, TagsEditor, ProfileForm } from "./forms";
 import { AccessBox, NewAccessBox } from "@/components/staff/access-box";
 import { PostForm, PostList } from "@/components/posts";
@@ -534,6 +534,11 @@ export function CreatorProfileView({ p, st, terms, contract, requestId, numbers,
               <div className={`${ui.inset} grid gap-1 text-sm`}>
                 <p><span className="text-stone-500">CPF</span> {p.fiscal.cpf ?? "—"}</p>
                 <p><span className="text-stone-500">CNPJ</span> {p.fiscal.cnpj ?? "—"}</p>
+                {/* D-COMPANYOWNER: CNPJ de outra pessoa, que assina o contrato junto. */}
+                {p.fiscal.companyOwner && (
+                  <p><span className="text-stone-500">Dona do CNPJ</span> {p.fiscal.companyOwner.name} · CPF {formatCpf(p.fiscal.companyOwner.cpf)} · {p.fiscal.companyOwner.email} <span className="text-xs text-stone-500">(assina o contrato junto)</span></p>
+                )}
+                {p.canEditCompanyOwner && !p.contract.receivesAsIndividual && <CompanyOwnerForm creatorId={p.id} current={p.fiscal.companyOwner} />}
                 <p className="flex flex-wrap items-center gap-x-2">
                   <span className="text-stone-500">Pix</span> {p.fiscal.pixKey ?? "—"}
                   {p.fiscal.pixKeyChangedAt && <span className="text-xs text-stone-500">(trocada em {date(p.fiscal.pixKeyChangedAt)})</span>}

@@ -104,7 +104,7 @@ export async function sendCreatorContract(
       brand: { select: { name: true, slug: true } },
       contractTemplate: { select: { id: true, documentKind: true, months: true, releaseMinCents: true, kitTiers: true } },
       commissionPolicies: { where: { validFrom: { lte: now }, OR: [{ validTo: null }, { validTo: { gt: now } }] }, orderBy: { validFrom: "desc" }, take: 1, select: { rateBps: true } },
-      account: { select: { name: true, email: true, cpf: true, cnpj: true, instagram: true, addrStreet: true, addrNumber: true, addrComplement: true, addrDistrict: true, addrCity: true, addrState: true, addrZip: true } },
+      account: { select: { name: true, email: true, cpf: true, cnpj: true, instagram: true, companyOwnerName: true, companyOwnerCpf: true, companyOwnerEmail: true, addrStreet: true, addrNumber: true, addrComplement: true, addrDistrict: true, addrCity: true, addrState: true, addrZip: true } },
     },
   });
   if (!c) throw new ContractSendError("Creator não encontrada.");
@@ -124,7 +124,10 @@ export async function sendCreatorContract(
   if (!c.contractTemplate || !isContractKind(category)) throw new ContractSendError("Falta a versão do contrato na ficha.");
   // D-WELCOMECHOICE: o modelo do envio inicial (1 produto ou 2 + 3 vídeos), senão o de pessoa física/empresa, senão o
   // texto do tipo (decisão do responsável em 2026-10-29): vale o primeiro publicado.
-  const kinds = contractTextKinds(category, c.receivesAsIndividual, (c.welcomeVideos ?? 0) > 0);
+  // D-COMPANYOWNER: CNPJ de outra pessoa (empresa), que assina junto.
+  const owner = !c.receivesAsIndividual && a.companyOwnerName && a.companyOwnerCpf && a.companyOwnerEmail ? { name: a.companyOwnerName, cpf: a.companyOwnerCpf, email: a.companyOwnerEmail } : null;
+  if (owner && category !== "INFLUENCER") throw new ContractSendError("Contrato com CNPJ de outra pessoa só existe para Influencer: tire a dona do CNPJ da ficha ou fale com o responsável.");
+  const kinds = contractTextKinds(category, c.receivesAsIndividual, (c.welcomeVideos ?? 0) > 0, owner !== null);
   let doc: Awaited<ReturnType<typeof currentContract>> = null;
   for (const k of kinds) if (!doc) doc = await currentContract(prisma, c.brandId, k);
   if (!doc) throw new ContractSendError(`Falta publicar o texto do contrato "${CONTRACT_TEXT_LABEL[kinds[1] ?? kinds[0]!]}" (Contratos).`);
@@ -165,6 +168,8 @@ export async function sendCreatorContract(
     videoGoal: c.ugcVideoGoal ?? UGC_DEFAULT_VIDEO_GOAL,
     signedAt: now,
     instagram: a.instagram,
+    companyOwnerName: owner?.name ?? null,
+    companyOwnerCpf: owner?.cpf ?? null,
   });
   const bodySha256 = createHash("sha256").update(body, "utf8").digest("hex");
   const pdf = await contractPdf(doc.title, body);
@@ -187,7 +192,8 @@ export async function sendCreatorContract(
         pdf,
         fileName: `contrato-${c.brand.slug}.pdf`,
         // D-COSIGNER: a creator primeiro (o link de assinatura é o dela), depois quem assina pela empresa.
-        signers: [{ name: fullName, email }, ...(await companyCosigners(prisma, c.brandId, email))],
+        // D-COMPANYOWNER: a dona do CNPJ (quando é outra pessoa) assina junto.
+        signers: [{ name: fullName, email }, ...(owner ? [{ name: owner.name, email: owner.email }] : []), ...(await companyCosigners(prisma, c.brandId, email)).filter((x) => x.email.toLowerCase() !== owner?.email)],
         sandbox: conn.sandbox,
       },
       deps.fetcher,
@@ -208,6 +214,7 @@ export async function sendCreatorContract(
         sandbox: conn.sandbox,
         signerName: fullName,
         signerEmail: email,
+        ownerSignerEmail: owner?.email ?? null,
         body,
         bodySha256,
         pendingCouponCode: couponCode,
@@ -227,7 +234,7 @@ export async function sendCreatorContract(
         action: "contract.sent",
         entity: "ContractRequest",
         entityId: r.id,
-        after: { creatorId, externalId: created.id, email, sandbox: conn.sandbox, bodySha256, kind: doc.kind, coupon: couponCode, templateId: c.contractTemplate!.id },
+        after: { creatorId, externalId: created.id, email, ownerEmail: owner?.email ?? null, sandbox: conn.sandbox, bodySha256, kind: doc.kind, coupon: couponCode, templateId: c.contractTemplate!.id },
       },
     });
     if (created.signLink) await enqueueJob(tx, { type: CONTRACT_LINK_JOB, brandId: c.brandId, payload: { requestId: r.id }, dedupeKey: `contract-link:${r.id}`, runAt: nextWhatsAppTime(now), maxAttempts: 5 });
@@ -387,13 +394,16 @@ export async function checkContracts(prisma: PrismaClient, brandId: string, deps
     try {
       const doc = await getAutentiqueDocument(conn.token, req.externalId, deps.fetcher);
       const mine = doc.signatures.find((s) => s.email?.toLowerCase() === req.signerEmail.toLowerCase()) ?? doc.signatures[0];
-      if (mine?.rejectedAt) {
+      // D-COMPANYOWNER: com a dona do CNPJ no contrato, as duas precisam assinar; a recusa de qualquer uma vale.
+      const owner = req.ownerSignerEmail ? doc.signatures.find((s) => s.email?.toLowerCase() === req.ownerSignerEmail) : undefined;
+      const rejectReason = mine?.rejectedAt ? (mine.rejectReason ?? null) : owner?.rejectedAt ? `Dona do CNPJ recusou${owner.rejectReason ? `: ${owner.rejectReason}` : ""}` : undefined;
+      if (rejectReason !== undefined) {
         await prisma.$transaction([
-          prisma.contractRequest.update({ where: { id: req.id }, data: { status: "REJECTED", rejectedAt: now, rejectReason: mine.rejectReason?.slice(0, 500) ?? null, lastCheckedAt: now, lastError: null } }),
-          prisma.auditLog.create({ data: { brandId, actorType: "SYSTEM", actorId: SYSTEM, action: "contract.rejected", entity: "ContractRequest", entityId: req.id, after: { reason: mine.rejectReason ?? null } } }),
+          prisma.contractRequest.update({ where: { id: req.id }, data: { status: "REJECTED", rejectedAt: now, rejectReason: rejectReason?.slice(0, 500) ?? null, lastCheckedAt: now, lastError: null } }),
+          prisma.auditLog.create({ data: { brandId, actorType: "SYSTEM", actorId: SYSTEM, action: "contract.rejected", entity: "ContractRequest", entityId: req.id, after: { reason: rejectReason } } }),
         ]);
         out.rejected++;
-      } else if (mine?.signedAt) {
+      } else if (mine?.signedAt && (!req.ownerSignerEmail || owner?.signedAt)) {
         if (await markSigned(prisma, req.id, now)) out.signed++;
       } else {
         // Contrato enviado sem link (o Autentique só manda o e-mail): pede o link e manda pelo WhatsApp.

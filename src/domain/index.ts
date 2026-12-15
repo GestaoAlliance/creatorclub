@@ -61,3 +61,4 @@ export * from "./nf-amount";
 export * from "./money-why";
 export * from "./payout-calendar";
 export * from "./ladder";
+export * from "./company-owner";

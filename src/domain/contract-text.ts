@@ -24,6 +24,8 @@ export const CONTRACT_TEXT_KINDS = [
   "INFLUENCER_PF_2",
   "INFLUENCER_PJ_1",
   "INFLUENCER_PJ_2",
+  // D-COMPANYOWNER: o CNPJ é de outra pessoa (ex.: a empresa da esposa), que assina junto com a creator.
+  "INFLUENCER_PJ_TERCEIRO",
   // D-DISTRATO: termo de distrato no encerramento da parceria (pessoa física, empresa, ou um só para as duas).
   "DISTRATO_PF",
   "DISTRATO_PJ",
@@ -38,6 +40,7 @@ export const CONTRACT_TEXT_LABEL: Record<ContractTextKind, string> = {
   INFLUENCER_PF_2: "Influencer · CPF · 2 produtos + 3 vídeos",
   INFLUENCER_PJ_1: "Influencer · CNPJ · 1 produto",
   INFLUENCER_PJ_2: "Influencer · CNPJ · 2 produtos + 3 vídeos",
+  INFLUENCER_PJ_TERCEIRO: "Influencer · CNPJ de outra pessoa (2 assinaturas)",
   DISTRATO_PF: "Distrato · pessoa física (CPF)",
   DISTRATO_PJ: "Distrato · empresa (CNPJ)",
   DISTRATO: "Distrato · CPF e CNPJ",
@@ -54,8 +57,10 @@ export const isContractTextKind = (k: string): k is ContractTextKind => (CONTRAC
  * Textos que servem para o envio pelo Autentique, do mais específico ao mais geral (vale o primeiro publicado): a
  * Influencer usa o modelo do envio inicial (se a marca publicou), senão o de pessoa física/empresa, senão o do tipo.
  */
-export function contractTextKinds(category: ContractKind, receivesAsIndividual: boolean, withVideos = false): ContractTextKind[] {
+export function contractTextKinds(category: ContractKind, receivesAsIndividual: boolean, withVideos = false, companyOfOther = false): ContractTextKind[] {
   if (category !== "INFLUENCER") return [category];
+  // D-COMPANYOWNER: só o texto próprio serve (o de empresa comum diria que a creator é a dona da empresa).
+  if (companyOfOther && !receivesAsIndividual) return ["INFLUENCER_PJ_TERCEIRO"];
   const who = receivesAsIndividual ? "PF" : "PJ";
   return [`INFLUENCER_${who}_${withVideos ? 2 : 1}`, `INFLUENCER_${who}`, "INFLUENCER"] as ContractTextKind[];
 }
@@ -85,6 +90,8 @@ export const CONTRACT_FIELDS = {
   EMAIL: "e-mail da creator",
   INICIO: "início do contrato (distrato)",
   ENCERRAMENTO: "data de encerramento da parceria (distrato)",
+  REPRESENTANTE: "dona do CNPJ quando a empresa é de outra pessoa (nome completo)",
+  REPRESENTANTE_CPF: "CPF da dona do CNPJ quando a empresa é de outra pessoa",
 } as const;
 export type ContractField = keyof typeof CONTRACT_FIELDS;
 
@@ -110,6 +117,9 @@ export type ContractData = {
   email?: string | null;
   contractStartDay?: string | null;
   endDay?: string | null;
+  /** D-COMPANYOWNER: dona do CNPJ quando a empresa é de outra pessoa. */
+  companyOwnerName?: string | null;
+  companyOwnerCpf?: string | null;
 };
 
 const WORDS = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze"];
@@ -167,6 +177,8 @@ function values(d: ContractData): Record<ContractField, string> {
     EMAIL: d.email?.trim() || "(não informado)",
     INICIO: d.contractStartDay ? longDay(d.contractStartDay) : "(data do contrato não registrada)",
     ENCERRAMENTO: d.endDay ? longDay(d.endDay) : "(a definir)",
+    REPRESENTANTE: d.companyOwnerName?.trim() || "(não informado)",
+    REPRESENTANTE_CPF: d.companyOwnerCpf ? formatCpf(d.companyOwnerCpf) : "(não informado)",
     INSTAGRAM: d.instagram?.trim() ? `@${d.instagram.trim().replace(/^@+/, "")}` : "(não informado)",
   };
 }
