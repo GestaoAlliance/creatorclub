@@ -305,7 +305,7 @@ export async function teamOverview(prisma: PrismaClient, actor: Actor | null, no
   const [users, invites, brands] = await Promise.all([
     prisma.user.findMany({
       where: { disabledAt: null, roleGrants: { some: mine } },
-      select: { id: true, email: true, name: true, phone: true, lastSeenAt: true, whatsappErrorAt: true, whatsappError: true, roleGrants: { where: mine, select: { id: true, role: true, brandId: true } } },
+      select: { id: true, email: true, name: true, phone: true, lastSeenAt: true, whatsappErrorAt: true, whatsappError: true, alertsMutedAt: true, roleGrants: { where: mine, select: { id: true, role: true, brandId: true } } },
       orderBy: { name: "asc" },
     }),
     prisma.staffInvite.findMany({
@@ -333,5 +333,21 @@ export async function setStaffPhone(prisma: PrismaClient, actor: Actor | null, u
   await prisma.$transaction([
     prisma.user.update({ where: { id: userId }, data: { phone, ...(phone !== before.phone ? { whatsappErrorAt: null, whatsappError: null } : {}) } }), // D-TEAMWAFAIL: número novo, tenta de novo
     prisma.auditLog.create({ data: { actorType: "USER", actorId: manager.userId, action: "staff.phone", entity: "User", entityId: userId, before, after: { phone } } }),
+  ]);
+}
+
+/**
+ * D-STAFFMUTE: liga ou desliga todos os avisos automáticos da pessoa (financeiro, resumo semanal, envios e estoque; e-mail
+ * e WhatsApp). Não muda papel nem acesso ao painel. Super admin muda; auditoria.
+ */
+export async function setStaffAlerts(prisma: PrismaClient, actor: Actor | null, userId: string, receive: boolean, now = new Date()) {
+  const manager = requireStaffManager(actor);
+  const before = await prisma.user.findUnique({ where: { id: userId }, select: { alertsMutedAt: true } });
+  if (!before) throw new TeamError("Pessoa não encontrada.");
+  if (receive === (before.alertsMutedAt === null)) return;
+  const alertsMutedAt = receive ? null : now;
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: userId }, data: { alertsMutedAt } }),
+    prisma.auditLog.create({ data: { actorType: "USER", actorId: manager.userId, action: "staff.alerts", entity: "User", entityId: userId, before: { receive: before.alertsMutedAt === null }, after: { receive } } }),
   ]);
 }

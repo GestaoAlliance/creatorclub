@@ -5,7 +5,7 @@ import { publicOrigin } from "@/lib/site";
 import { revalidatePath } from "next/cache";
 import { currentActor } from "@/lib/auth/current";
 import { db } from "@/lib/db";
-import { changeRoleGrant, createStaffInvite, disableStaffUser, grantRole, revokeRoleGrant, revokeStaffInvite, setStaffPhone, TeamError } from "@/lib/team/invites";
+import { changeRoleGrant, createStaffInvite, disableStaffUser, grantRole, revokeRoleGrant, revokeStaffInvite, setStaffAlerts, setStaffPhone, TeamError } from "@/lib/team/invites";
 import { emailStaffInvite } from "@/lib/team/invite-email";
 import { configuredSender } from "@/lib/email/sender";
 
@@ -87,6 +87,19 @@ export async function phoneAction(_prev: GrantState, form: FormData): Promise<Gr
     await setStaffPhone(db(), await currentActor(), String(form.get("userId") ?? ""), String(form.get("phone") ?? ""));
     revalidatePath("/admin/equipe");
     return { ok: "WhatsApp salvo." };
+  } catch (error) {
+    if (error instanceof TeamError) return { error: error.message };
+    throw error;
+  }
+}
+
+/** D-STAFFMUTE: liga ou desliga os avisos automáticos da pessoa. */
+export async function alertsAction(_prev: GrantState, form: FormData): Promise<GrantState> {
+  try {
+    const receive = form.get("receive") === "1";
+    await setStaffAlerts(db(), await currentActor(), String(form.get("userId") ?? ""), receive);
+    revalidatePath("/admin/equipe");
+    return { ok: receive ? "Avisos ligados." : "Avisos desligados: não recebe mais e-mail nem WhatsApp do sistema." };
   } catch (error) {
     if (error instanceof TeamError) return { error: error.message };
     throw error;

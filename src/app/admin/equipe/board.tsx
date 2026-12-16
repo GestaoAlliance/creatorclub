@@ -8,13 +8,13 @@ import { PERMISSION_LABEL } from "@/domain";
 import { Avatar } from "../creators/list-parts";
 import { SidePanel } from "../desempenho/parts";
 import { disableUserAction, revokeGrantAction, revokeInviteAction } from "./actions";
-import { GrantForm, PhoneForm, RoleSelect } from "./grant-form";
+import { AlertsForm, GrantForm, PhoneForm, RoleSelect } from "./grant-form";
 import { InviteForm } from "./invite-form";
 
 export const ROLE_LABEL: Record<string, string> = { SUPER_ADMIN: "Super admin", GESTAO: "Gestão", ENVIO: "Envio", PAGAMENTO: "Pagamento", HUNTER: "Hunter", TIKTOK: "TikTok", VIEWER: "Leitura", EQUIPE: "Equipe (funções)" };
 const ROLE_ORDER = ["SUPER_ADMIN", "GESTAO", "PAGAMENTO", "ENVIO", "VIEWER", "HUNTER", "TIKTOK", "EQUIPE"] as const;
 
-type User = { id: string; name: string; email: string; phone: string | null; lastSeenAt: string | null; whatsappError: { at: string; why: string } | null; roleGrants: { id: string; role: string; brandId: string | null }[] };
+type User = { id: string; name: string; email: string; phone: string | null; lastSeenAt: string | null; alertsMuted: boolean; whatsappError: { at: string; why: string } | null; roleGrants: { id: string; role: string; brandId: string | null }[] };
 type Invite = { id: string; name: string; email: string | null; role: string; brands: string; expires: string; emailed: boolean };
 
 const ago = (iso: string | null) => {
@@ -85,6 +85,7 @@ export function TeamBoard({ users, invites, brands, me, admin, matrix }: { users
                     {u.roleGrants.map((g) => <span key={g.id} className="rounded-full bg-stone-500/10 px-2 py-0.5 text-[11px] font-medium text-stone-700 dark:text-stone-200">{ROLE_LABEL[g.role]} · {brandName(g.brandId)}</span>)}
                   </span>
                 </span>
+                {u.alertsMuted && <span title="Não recebe avisos automáticos" className="shrink-0 rounded-full bg-stone-500/12 px-2 py-0.5 text-[11px] font-medium text-stone-600 dark:text-stone-300">Sem avisos</span>}
                 {u.whatsappError && <span title="O WhatsApp recusou os avisos" className="shrink-0 rounded-full bg-red-500/12 px-2 py-0.5 text-[11px] font-medium text-red-800 dark:text-red-300">WhatsApp falhou</span>}
                 <span className="hidden shrink-0 text-xs text-stone-500 @xl:block">{ago(u.lastSeenAt)}</span>
               </button>
@@ -149,6 +150,7 @@ export function TeamBoard({ users, invites, brands, me, admin, matrix }: { users
                 </p>
               )}
               <PhoneForm userId={open.id} phone={open.phone} />
+              <AlertsForm userId={open.id} muted={open.alertsMuted} />
             </div>
           )}
           {admin && open.id !== me && (

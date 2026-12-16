@@ -64,7 +64,7 @@ export async function runWeeklySummaries(prisma: PrismaClient, sender: WhatsAppS
   let sent = 0;
   for (const brand of brands) {
     const people = await prisma.user.findMany({
-      where: { disabledAt: null, phone: { not: null }, roleGrants: { some: { OR: [{ role: "GESTAO", brandId: brand.id }, { role: "SUPER_ADMIN", brandId: null }] } } },
+      where: { disabledAt: null, alertsMutedAt: null, phone: { not: null }, roleGrants: { some: { OR: [{ role: "GESTAO", brandId: brand.id }, { role: "SUPER_ADMIN", brandId: null }] } } },
       select: { id: true, phone: true, whatsappErrorAt: true },
     });
     const done = new Set((await prisma.summaryRun.findMany({ where: { key: { in: people.map((u) => `weekly:${brand.slug}:${week.monday}:${u.id}`) } }, select: { key: true } })).map((r) => r.key));

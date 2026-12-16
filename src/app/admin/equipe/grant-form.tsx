@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { Msg } from "@/components/ui/msg";
 import { ui } from "@/components/ui/styles";
-import { changeRoleAction, grantRoleAction, phoneAction } from "./actions";
+import { alertsAction, changeRoleAction, grantRoleAction, phoneAction } from "./actions";
 
 // D-TEAMROLES: "Equipe (funções)" só aparece para o super admin (quem tem o papel Equipe não dá esse papel).
 const roleOptions = (admin: boolean) => (
@@ -70,6 +70,23 @@ export function PhoneForm({ userId, phone }: { userId: string; phone: string | n
       <input type="hidden" name="userId" value={userId} />
       <input name="phone" defaultValue={phone ? phone.replace(/^55/, "") : ""} inputMode="tel" placeholder="WhatsApp com DDD" aria-label="WhatsApp" className={`${ui.inputSm} w-48`} />
       <button className={ui.ghostSm} disabled={pending}>Salvar WhatsApp</button>
+      <Msg state={state} />
+    </form>
+  );
+}
+
+/** D-STAFFMUTE: avisos automáticos (e-mail e WhatsApp) da pessoa. */
+export function AlertsForm({ userId, muted }: { userId: string; muted: boolean }) {
+  const [state, action, pending] = useActionState(alertsAction, undefined);
+  return (
+    <form action={action} className="liquid-tile flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2 text-sm">
+      <input type="hidden" name="userId" value={userId} />
+      <input type="hidden" name="receive" value={muted ? "1" : "0"} />
+      <span className="min-w-0">
+        <span className="block font-medium">{muted ? "Não recebe avisos" : "Recebe avisos"}</span>
+        <span className="block text-xs text-stone-500">{muted ? "Nenhum e-mail ou WhatsApp automático do sistema. Continua usando o painel." : "Saques, resumo do dia e da semana, envios e estoque, por e-mail e WhatsApp, conforme o papel."}</span>
+      </span>
+      <button className={ui.ghostSm} disabled={pending}>{muted ? "Ligar avisos" : "Desligar avisos"}</button>
       <Msg state={state} />
     </form>
   );

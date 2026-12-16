@@ -52,7 +52,7 @@ export async function runShippingAlerts(prisma: PrismaClient, sender: WhatsAppSe
   let total = 0;
   for (const b of brands) {
     const brand = { ...b, whatsappInstance: b.whatsappInstance! };
-    const people = await prisma.user.findMany({ where: { disabledAt: null, phone: { not: null }, roleGrants: { some: { role: "ENVIO", brandId: b.id } } }, select: { id: true, phone: true, whatsappErrorAt: true } });
+    const people = await prisma.user.findMany({ where: { disabledAt: null, alertsMutedAt: null, phone: { not: null }, roleGrants: { some: { role: "ENVIO", brandId: b.id } } }, select: { id: true, phone: true, whatsappErrorAt: true } });
     if (!people.length) continue;
 
     // (1) Envios novos em "Preparando", uma vez por hora.
