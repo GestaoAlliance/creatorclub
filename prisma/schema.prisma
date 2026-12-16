@@ -219,6 +219,8 @@ model User {
   /// envio que der certo ou quando o número é trocado em Equipe.
   whatsappErrorAt    DateTime?
   whatsappError      String?
+  /// D-STAFFMUTE: desde quando a pessoa não recebe nenhum aviso automático da equipe (e-mail e WhatsApp); vazio = recebe.
+  alertsMutedAt      DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 

@@ -324,6 +324,15 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-438 — 2026-12-16 — Desligar os avisos de uma pessoa da equipe (D-STAFFMUTE; aguarda OK)
+
+- Pedido da Ana (via Vitor): parar de receber os e-mails do Creator Club. Responsável: tirar e-mail e WhatsApp, com chave por pessoa.
+- Equipe → painel da pessoa: "Recebe avisos" com "Desligar avisos" / "Ligar avisos"; na lista, selo "Sem avisos".
+  Só super admin; registro `staff.alerts`. Campo `User.alertsMutedAt` (migração `20261226090000_staff_alerts_mute`).
+- Filtrado em todos os avisos da equipe: financeiro (`finance.ts`), resumo semanal, envios e estoque.
+- Testes: typecheck, 457 unitários, 425 de integração (novo: quem está sem avisos não recebe; ligar de novo volta); diff do Prisma vazio.
+- Depois do merge: desligar os avisos da Ana em Equipe.
+
 ### CP-437 — 2026-12-15 — CNPJ de outra pessoa: contrato com duas assinaturas (D-COMPANYOWNER; aguarda OK)
 
 - Pedido da Fátima (creator médico que só emite nota pelo CNPJ da esposa); responsável: "Duas assinaturas", a equipe

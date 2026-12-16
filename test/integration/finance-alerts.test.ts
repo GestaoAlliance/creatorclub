@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import type { EmailMessage } from "@/lib/email/sender";
+import { loadActor } from "@/lib/auth/actor";
 import { runFinanceAlerts } from "@/lib/notifications/finance";
+import { setStaffAlerts } from "@/lib/team/invites";
 import { WhatsAppError, type WhatsAppMessage } from "@/lib/notifications/whatsapp";
 import { seedBrand, testClient } from "./fixtures";
 
@@ -93,5 +95,32 @@ describe("avisos do financeiro (D-FINALERT, banco real)", () => {
     // Depois disso, nada repete no dia.
     await runFinanceAlerts(prisma, ch, new Date(t0.getTime() + 90 * 60_000));
     expect(mine()).toEqual({ wa: 1, mail: 1 });
+  });
+
+  it("D-STAFFMUTE: quem teve os avisos desligados não recebe e-mail nem WhatsApp; ligar de novo volta; só super admin muda", async () => {
+    const s = await seedBrand(prisma);
+    await prisma.brand.update({ where: { id: s.brand.id }, data: { whatsappInstance: "botanika" } });
+    const muted = await user("GESTAO", s.brand.id, "31 99111-3333");
+    const other = await user("GESTAO", s.brand.id, null);
+    const adminId = randomUUID();
+    await prisma.user.create({ data: { id: adminId, email: `${adminId}@x.com`, name: "SA", roleGrants: { create: { role: "SUPER_ADMIN" } } } });
+    const admin = (await loadActor(prisma, adminId))!;
+    await expect(setStaffAlerts(prisma, (await loadActor(prisma, other))!, muted, false)).rejects.toThrow();
+    await setStaffAlerts(prisma, admin, muted, false);
+    expect(await prisma.auditLog.count({ where: { action: "staff.alerts", entityId: muted } })).toBe(1);
+
+    const wa: WhatsAppMessage[] = [];
+    const mail: EmailMessage[] = [];
+    const ch = { whatsapp: async (m: WhatsAppMessage) => void wa.push(m), email: async (m: EmailMessage) => (mail.push(m), { id: "x" }), origin: "https://x.test" };
+    const w = await prisma.withdrawal.create({ data: { brandId: s.brand.id, creatorId: s.creator.id, amountCents: 10_000, idempotencyKey: randomUUID(), requestedAt: new Date("2026-12-09T12:00:00Z") } });
+    await runFinanceAlerts(prisma, ch, new Date("2026-12-09T13:05:00Z"));
+    const mine = () => [...mail.filter((m) => m.brand?.slug === s.brand.slug).map((m) => m.to), ...wa.filter((m) => m.brand === s.brand.name).map((m) => m.phone)];
+    expect(mine().sort()).toEqual([`${other}@x.com`, `${other}@x.com`]); // pedido na hora + resumo, só para a outra
+
+    await setStaffAlerts(prisma, admin, muted, true);
+    await prisma.withdrawal.update({ where: { id: w.id }, data: { requestedAt: new Date("2026-12-10T12:00:00Z") } });
+    await runFinanceAlerts(prisma, ch, new Date("2026-12-10T13:05:00Z"));
+    expect(mine()).toContain(`${muted}@x.com`);
+    expect(mine()).toContain("5531991113333");
   });
 });

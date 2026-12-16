@@ -54,7 +54,7 @@ export async function runFinanceAlerts(prisma: PrismaClient, ch: Channels, now =
   let total = 0;
   for (const b of brands) {
     const users = await prisma.user.findMany({
-      where: { disabledAt: null, roleGrants: { some: { brandId: b.id, role: { in: ["GESTAO", "PAGAMENTO"] } } } },
+      where: { disabledAt: null, alertsMutedAt: null, roleGrants: { some: { brandId: b.id, role: { in: ["GESTAO", "PAGAMENTO"] } } } },
       select: { id: true, name: true, email: true, phone: true, whatsappErrorAt: true, roleGrants: { where: { brandId: b.id }, select: { role: true } } },
     });
     if (!users.length) continue;
