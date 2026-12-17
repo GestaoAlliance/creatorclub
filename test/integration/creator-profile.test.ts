@@ -88,6 +88,20 @@ describe("ficha da creator (banco real)", () => {
     expect(await prisma.auditLog.count({ where: { action: "commission.change", brandId: brand.id } })).toBe(1);
   });
 
+  it("D-FIRSTRATE: creator sem taxa ganha a primeira na ficha, já confirmada, a partir de agora; Pagamento não define", async () => {
+    const { brand, creator } = await seedBrand(prisma);
+    const ana = await userWith("GESTAO", brand.id);
+    await expect(changeRate(prisma, await userWith("PAGAMENTO", brand.id), creator.id, 1500)).rejects.toThrow(/Sem permissão/);
+    const now = new Date("2026-12-17T15:00:00Z");
+    await changeRate(prisma, ana, creator.id, 1500, now);
+    const policies = await prisma.commissionPolicy.findMany({ where: { creatorId: creator.id } });
+    expect(policies.map((p) => [p.rateBps, p.validFrom.toISOString(), p.validTo, p.confirmedById])).toEqual([[1500, now.toISOString(), null, ana.userId]]);
+    expect(await prisma.auditLog.count({ where: { action: "commission.first", brandId: brand.id } })).toBe(1);
+    // Depois, mudar segue a regra de sempre.
+    await changeRate(prisma, ana, creator.id, 1000, new Date(now.getTime() + 60_000));
+    expect(await prisma.commissionPolicy.count({ where: { creatorId: creator.id, validTo: null, rateBps: 1000 } })).toBe(1);
+  });
+
   it("CPF e Pix só para quem pode ver dados fiscais; Envio não vê a ficha", async () => {
     const { brand, creator } = await seedBrand(prisma);
     const pagamento = await userWith("PAGAMENTO", brand.id);

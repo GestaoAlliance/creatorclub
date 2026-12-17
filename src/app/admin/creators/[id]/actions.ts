@@ -206,7 +206,8 @@ export async function pricingAction(_p: State, form: FormData): Promise<State> {
         const before = await db().commissionPolicy.findFirst({ where: { creatorId: id, validTo: null }, select: { rateBps: true } });
         const rateBps = percentToBps(rate);
         await changeRate(db(), actor, id, rateBps);
-        if (before && before.rateBps !== rateBps) done.push("comissão nova vale para pedidos pagos a partir de agora");
+        if (!before) done.push("comissão definida, vale para pedidos pagos a partir de agora"); // D-FIRSTRATE
+        else if (before.rateBps !== rateBps) done.push("comissão nova vale para pedidos pagos a partir de agora");
       } catch (error) {
         if (done.length && (error instanceof ProfileError || error instanceof ReviewError)) return { error: `Desconto salvo, mas a comissão não: ${error.message}` };
         throw error;

@@ -324,6 +324,15 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-439 — 2026-12-17 — Primeira taxa de comissão na ficha (D-FIRSTRATE; aguarda OK)
+
+- Caso da Fátima: Géssica Ribeiro dos Santos (Botanika) ativa, sem taxa e sem cupom; o campo de comissão ficava travado e
+  mandava para a aba Cadastro, onde não havia campo. Sem taxa, o cupom não pode ser criado.
+- Agora: sem taxa vigente, "Editar comissão e desconto" aceita a primeira taxa e Cadastro → Taxa de comissão mostra
+  "Definir taxa". Vale a partir de agora, já confirmada; registro `commission.first` (`changeRate` em `profile.ts`).
+- Testes: typecheck, 457 unitários, 426 de integração (novo caso da primeira taxa).
+- Depois do merge: a Fátima define 15% para a Géssica e cria o cupom.
+
 ### CP-438 — 2026-12-16 — Desligar os avisos de uma pessoa da equipe (D-STAFFMUTE; aguarda OK)
 
 - Pedido da Ana (via Vitor): parar de receber os e-mails do Creator Club. Responsável: tirar e-mail e WhatsApp, com chave por pessoa.

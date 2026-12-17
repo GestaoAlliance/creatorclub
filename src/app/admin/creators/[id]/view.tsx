@@ -328,7 +328,7 @@ export function CreatorProfileView({ p, st, terms, contract, requestId, numbers,
               {(() => {
           const c = p.coupons.find((x) => !x.until && x.kind === "CREATOR");
           const rate = p.policies.find((x) => !x.until) ?? null;
-          const locked = !rate ? "Sem taxa definida: defina na aba Cadastro." : !rate.confirmed ? "Confirme a taxa atual na conferência antes de mudar." : null;
+          const locked = !rate ? null : !rate.confirmed ? "Confirme a taxa atual na conferência antes de mudar." : null;
           return ugcOnly && !c ? null : (
             <PricingEditor creatorId={p.id} rateBps={rate?.rateBps ?? null} discountBps={c?.discountBps ?? null} coupon={c?.code ?? null} canEdit={p.canEdit && p.status !== "DEACTIVATED"} rateLocked={locked} />
           );
@@ -603,6 +603,13 @@ export function CreatorProfileView({ p, st, terms, contract, requestId, numbers,
                 <>
                   <p className={ui.hint}>Mudar a taxa vale só para pedidos pagos depois da mudança; o passado não muda.</p>
                   <RateChangeForm creatorId={p.id} />
+                </>
+              )}
+              {/* D-FIRSTRATE: sem taxa vigente, a equipe define a primeira aqui. */}
+              {p.canEdit && p.status !== "DEACTIVATED" && !p.policies.some((t) => !t.until) && (
+                <>
+                  <p className={ui.hint}>Vale para pedidos pagos a partir de agora. Depois dá para criar o cupom.</p>
+                  <RateChangeForm creatorId={p.id} first />
                 </>
               )}
               {p.canAdjust && !p.withdrawalsUnlocked && p.policies.length === 1 && (
