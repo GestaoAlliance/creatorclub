@@ -70,13 +70,13 @@ export function CategoriesForm({ creatorId, categories }: { creatorId: string; c
   );
 }
 
-export function RateChangeForm({ creatorId }: { creatorId: string }) {
+export function RateChangeForm({ creatorId, first = false }: { creatorId: string; first?: boolean }) {
   const [state, action, pending] = useActionState(rateAction, undefined);
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="creatorId" value={creatorId} />
       <input className={`${ui.inputSm} w-20`} name="rate" placeholder="15" inputMode="decimal" required />%
-      <button className={btn} disabled={pending}>Mudar taxa a partir de agora</button>
+      <button className={btn} disabled={pending}>{first ? "Definir taxa" : "Mudar taxa a partir de agora"}</button>
       <Msg state={state} />
     </form>
   );
@@ -348,7 +348,7 @@ export function PricingEditor(p: { creatorId: string; rateBps: number | null; di
             <label className={ui.label}>
               Comissão dela (%)
               <input name="rate" defaultValue={pctInput(p.rateBps)} inputMode="decimal" disabled={!!p.rateLocked} className={input} />
-              <span className={ui.hint}>{p.rateLocked ?? "Vale para pedidos pagos a partir de agora; o que já foi lançado não muda."}</span>
+              <span className={ui.hint}>{p.rateLocked ?? (p.rateBps === null ? "Primeira taxa: vale para pedidos pagos a partir de agora." : "Vale para pedidos pagos a partir de agora; o que já foi lançado não muda.")}</span>
             </label>
             {p.coupon && (
               <label className={ui.label}>

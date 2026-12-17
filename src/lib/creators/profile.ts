@@ -369,7 +369,7 @@ export async function changeRate(prisma: PrismaClient, actor: Actor | null, crea
     throw new ProfileError("Taxa inválida.");
   }
   const current = await prisma.commissionPolicy.findFirst({ where: { creatorId, validTo: null } });
-  if (!current) throw new ProfileError("Creator sem taxa vigente.");
+  if (!current) return firstRate(prisma, actor, creator.brandId, creatorId, rateBps, now);
   if (!current.confirmedAt) throw new ProfileError("Confirme a taxa atual na conferência antes de mudar.");
   if (current.rateBps === rateBps) return;
   if (current.validFrom >= now) throw new ProfileError("A taxa atual começou agora; tente de novo em instantes.");
@@ -411,4 +411,20 @@ export async function setCreatorCategories(prisma: PrismaClient, actor: Actor | 
     prisma.creator.update({ where: { id: creatorId }, data: { categories } }),
     audit(prisma, actor, creator.brandId, "creator.categories", "Creator", creatorId, { categories: before }, { categories }),
   ]);
+}
+
+/**
+ * D-FIRSTRATE: creator sem taxa vigente (entrou sem passar pela aprovação) ganha a primeira taxa na ficha. Vale para
+ * pedidos pagos a partir de agora e já entra confirmada (quem define é a equipe); pedidos antigos sem taxa são
+ * reavaliados pela rotina de sempre (`recheckBrand`) só se pagos depois disso.
+ */
+async function firstRate(prisma: PrismaClient, actor: Actor, brandId: string, creatorId: string, rateBps: number, now: Date) {
+  await prisma.$transaction(async (tx) => {
+    const created = await tx.commissionPolicy.create({
+      data: { brandId, creatorId, rateBps, validFrom: now, createdById: actor.userId, confirmedAt: now, confirmedById: actor.userId },
+    });
+    await tx.auditLog.create({
+      data: { brandId, actorType: "USER", actorId: actor.userId, action: "commission.first", entity: "CommissionPolicy", entityId: created.id, after: { creatorId, rateBps } },
+    });
+  });
 }
