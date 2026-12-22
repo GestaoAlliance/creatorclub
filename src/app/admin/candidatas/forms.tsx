@@ -65,14 +65,14 @@ function ApproveForm(p: Person & { hasLogin: boolean; email: string | null; coup
   const [welcome, setWelcome] = useState<"one" | "videos">(p.choices.kit === false ? "one" : (p.choices.welcome ?? "one"));
   if (state?.ok) {
     const o = state.ok;
-    // D-ONBOARDFIRST: aprovar só reserva o cupom; tudo libera depois do onboarding (e do contrato, com Autentique).
+    // D-ONBOARDFIRST: aprovar só reserva o cupom; ordem contrato → onboarding → plataforma.
     return (
         <Done>
-          <p><strong>{p.name}</strong> foi aprovada e agora espera o onboarding com a equipe. Depois do onboarding, marque &quot;Onboarding feito&quot; na aba Onboarding e assinatura{viaContract ? ": o contrato sai sozinho pelo Autentique (e-mail e WhatsApp dela)." : "."}</p>
-          <p>O cupom <strong className="font-mono">{o.coupon}</strong> fica reservado. {viaContract ? "Quando ela assinar" : "No \"Onboarding feito\""}, o sistema cria o cupom na Shopify, libera {welcome === "videos" ? "os 2 produtos" : "o produto"} na aba Pedidos, abre a plataforma e manda a mensagem de boas-vindas.</p>
+          <p><strong>{p.name}</strong> foi aprovada. {viaContract ? "O contrato sai sozinho pelo Autentique (e-mail e WhatsApp dela)." : "Quando ela assinar o contrato, marque \"Contrato assinado\" na aba Contrato e onboarding."} Depois da assinatura vem o onboarding com a equipe.</p>
+          <p>O cupom <strong className="font-mono">{o.coupon}</strong> fica reservado. Depois do onboarding, marque &quot;Onboarding feito&quot;: o sistema cria o cupom na Shopify, libera {welcome === "videos" ? "os 2 produtos" : "o produto"} na aba Pedidos, abre a plataforma e manda a mensagem de boas-vindas.</p>
           {o.link && (
             <>
-              <p className={ui.hint}>Link do convite do portal (aparece só agora; vale 7 dias, uma vez). Até o onboarding, ela vê só o aviso de que foi aprovada:</p>
+              <p className={ui.hint}>Link do convite do portal (aparece só agora; vale 7 dias, uma vez). Até o onboarding, ela vê só o aviso do contrato e do onboarding:</p>
               <code className="break-all font-mono text-xs">{o.link}</code>
             </>
           )}
@@ -85,8 +85,8 @@ function ApproveForm(p: Person & { hasLogin: boolean; email: string | null; coup
     <form action={action} className="flex flex-col gap-3">
       <input type="hidden" name="applicationId" value={p.applicationId} />
       <p className={ui.hint}>
-        Ao aprovar, ela espera o onboarding com a equipe: cupom, plataforma e pedidos ficam travados. Depois do onboarding, marque &quot;Onboarding feito&quot; na aba
-        Onboarding e assinatura{viaContract ? ": o contrato sai sozinho pelo Autentique, no modelo do tipo e do recebimento abaixo, e tudo libera quando ela assinar." : " e tudo libera na hora."}
+        Ao aprovar, cupom, plataforma e pedidos ficam travados.{viaContract ? " O contrato sai sozinho pelo Autentique, no modelo do tipo e do recebimento abaixo." : " Quando ela assinar o contrato, marque \"Contrato assinado\"."} Assinado,
+        vem o onboarding com a equipe; depois dele, &quot;Onboarding feito&quot; na aba Contrato e onboarding libera tudo na hora.
       </p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <label className={ui.label}>

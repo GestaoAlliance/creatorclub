@@ -324,6 +324,18 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-442 — 2026-12-22 — Ordem nova: contrato → onboarding → plataforma (D-ONBOARDFIRST; aguarda OK)
+
+- Pedido do responsável (muda o CP-441): a creator aprovada primeiro assina o contrato, depois faz o onboarding com a equipe e
+  só então a plataforma libera.
+- Aprovar: com Autentique, o contrato sai sozinho na hora (como antes do CP-441); sem Autentique, a equipe marca "Contrato
+  assinado". Assinado, nada é ativado: Candidatas → "Contrato e onboarding" mostra "contrato assinado · aguardando onboarding"
+  e o botão **Onboarding feito**, que ativa na hora (cupom, kit, portal, mensagem). O botão recusa antes da assinatura.
+- Se a Shopify falhar na ativação, o botão vira "Tentar ativar de novo" (na marca com Autentique a conferência também tenta).
+- Desligar a trava do contrato marca o contrato de quem espera, mas o onboarding continua. Portal: "Contrato assinado! Agora
+  você faz o onboarding…" (texto para a Vanessa ver).
+- Sem migração nova (mesmas colunas do CP-441). Testes: typecheck, unitários (462), integração (432); diff do Prisma vazio.
+
 ### CP-441 — 2026-12-22 — Portal só depois do onboarding com a equipe (D-ONBOARDFIRST; aguarda OK)
 
 - Pedido do responsável: a creator nova só recebe a plataforma depois do onboarding com a Fátima; todas as marcas; nem cupom
