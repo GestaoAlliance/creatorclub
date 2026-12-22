@@ -1,11 +1,26 @@
-import { FileSignature } from "lucide-react";
+import { FileSignature, Users } from "lucide-react";
 import { ui } from "@/components/ui/styles";
 
 /**
  * Portal travado depois da aprovação (D-CONTRACTFLOW): a creator foi aprovada e assina o contrato pelo Autentique.
  * Cupom, extrato e pedidos aparecem quando a parceria fica ativa (depois da assinatura).
  */
-export function AwaitingContractGate({ brandName, wait }: { brandName: string; wait: { signed: boolean; status: string | null; signLink: string | null; email: string | null } }) {
+export function AwaitingContractGate({ brandName, wait }: { brandName: string; wait: { onboarding?: boolean; signed: boolean; status: string | null; signLink: string | null; email: string | null } }) {
+  // D-ONBOARDFIRST: aprovada, esperando o onboarding com a equipe (o contrato vem depois).
+  if (wait.onboarding)
+    return (
+      <section className={`${ui.card} mx-auto w-full max-w-2xl`}>
+        <span className={`${ui.pillOn} self-start`}>Próximo passo</span>
+        <h1 className={`${ui.title} flex items-center gap-2`}>
+          <Users className="size-6" /> Sua parceria foi aprovada!
+        </h1>
+        <p className={ui.muted}>
+          Antes de começar, você faz o onboarding com a equipe da {brandName}: vamos te explicar como funciona a parceria, o cupom, as vendas e os
+          pagamentos. A equipe vai falar com você pelo WhatsApp para combinar.
+        </p>
+        <p className={ui.hint}>Depois do onboarding vem o contrato e, assinado, o seu portal é liberado com o cupom e o seu primeiro pedido.</p>
+      </section>
+    );
   return (
     <section className={`${ui.card} mx-auto w-full max-w-2xl`}>
       <span className={`${ui.pillOn} self-start`}>{wait.signed ? "Quase lá" : "Falta 1 passo"}</span>

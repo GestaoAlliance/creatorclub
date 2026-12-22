@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useActionState, useCallback, useEffect, useState } from "react";
 import { Msg } from "@/components/ui/msg";
 import { ui } from "@/components/ui/styles";
-import { approvalMessage, rejectionMessage, whatsappLink } from "@/domain";
+import { rejectionMessage, whatsappLink } from "@/domain";
 import { approveAction, rejectAction, reopenAction } from "./actions";
 
 const CATEGORY = { INFLUENCER: "Influencer", PRESCRITOR: "Prescritor", UGC: "UGC" } as const;
@@ -59,59 +59,35 @@ function ApproveForm(p: Person & { hasLogin: boolean; email: string | null; coup
   const [state, action, pending] = useActionState(approveAction, undefined);
   const { onDone } = p;
   useEffect(() => { if (state?.ok) onDone(); }, [state, onDone]);
-  const [copied, setCopied] = useState(false);
   const viaContract = p.choices.autentique;
   const [category, setCategory] = useState<string>(p.category);
   const [template, setTemplate] = useState(() => defaultTemplate(p.templates, p.category));
   const [welcome, setWelcome] = useState<"one" | "videos">(p.choices.kit === false ? "one" : (p.choices.welcome ?? "one"));
   if (state?.ok) {
     const o = state.ok;
-    const pct = (o.discountBps / 100).toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-    const msg = (extra: { loginUrl?: string; ordersUrl?: string | null; inviteLink?: string | null }) =>
-      approvalMessage({ brand: p.brand, coupon: o.coupon, discountBps: o.discountBps, suggestion: o.suggestion, withVideos: welcome === "videos", ...extra });
-    // D-CONTRACTFLOW: com Autentique, o contrato sai sozinho; cupom, kit e mensagem só depois da assinatura.
-    if (o.awaitingContract)
-      return (
+    // D-ONBOARDFIRST: aprovar só reserva o cupom; tudo libera depois do onboarding (e do contrato, com Autentique).
+    return (
         <Done>
-          <p><strong>{p.name}</strong> foi aprovada. O contrato sai sozinho pelo Autentique (e-mail e WhatsApp dela) em até 1 minuto. Se ela assinar fora (ex.: D4Sign), use &quot;Contrato assinado&quot; na aba Aprovadas.</p>
-          <p>O cupom <strong className="font-mono">{o.coupon}</strong> fica reservado. Quando ela assinar, o sistema cria o cupom na Shopify, libera {welcome === "videos" ? "os 2 produtos" : "o produto"} na aba Pedidos, abre a plataforma e manda a mensagem de boas-vindas.</p>
+          <p><strong>{p.name}</strong> foi aprovada e agora espera o onboarding com a equipe. Depois do onboarding, marque &quot;Onboarding feito&quot; na aba Onboarding e assinatura{viaContract ? ": o contrato sai sozinho pelo Autentique (e-mail e WhatsApp dela)." : "."}</p>
+          <p>O cupom <strong className="font-mono">{o.coupon}</strong> fica reservado. {viaContract ? "Quando ela assinar" : "No \"Onboarding feito\""}, o sistema cria o cupom na Shopify, libera {welcome === "videos" ? "os 2 produtos" : "o produto"} na aba Pedidos, abre a plataforma e manda a mensagem de boas-vindas.</p>
+          {o.link && (
+            <>
+              <p className={ui.hint}>Link do convite do portal (aparece só agora; vale 7 dias, uma vez). Até o onboarding, ela vê só o aviso de que foi aprovada:</p>
+              <code className="break-all font-mono text-xs">{o.link}</code>
+            </>
+          )}
           {o.mail && <p>Convite do portal enviado por e-mail para {o.mail}.</p>}
           <Link prefetch={false} href={`/admin/creators/${o.creatorId}`} className={`${ui.link} self-start`}>Abrir a ficha</Link>
         </Done>
       );
-    return (
-      <Done>
-        <p><strong>{p.name}</strong> agora é creator. Cupom <strong className="font-mono">{o.coupon}</strong> criado na Shopify ({pct}% de desconto, combinável com outros descontos). Contrato marcado como assinado e {welcome === "videos" ? "2 produtos liberados na aba Pedidos (combinado: 3 vídeos para a marca)" : "1 produto liberado na aba Pedidos"}.</p>
-        {o.loginUrl ? (
-          <>
-            <p>Ela já criou a senha no cadastro: entra no portal com o e-mail dela, sem convite.</p>
-            <WhatsAppButton phone={p.phone} label="Abrir WhatsApp com a aprovação" text={msg({ loginUrl: o.loginUrl, ordersUrl: o.ordersUrl ?? null })} />
-          </>
-        ) : o.link ? (
-          <>
-            {o.mail && <p>Convite enviado por e-mail para {o.mail}.</p>}
-            {o.mailError && <p>O e-mail do convite não foi enviado ({o.mailError}). Mande pelo WhatsApp.</p>}
-            <WhatsAppButton phone={p.phone} label="Abrir WhatsApp com a aprovação" text={msg({ inviteLink: o.link })} />
-            <p className={ui.hint}>Link do convite (aparece só agora; vale 7 dias, uma vez):</p>
-            <code className="break-all font-mono text-xs">{o.link}</code>
-            <button type="button" className={`${ui.ghostSm} self-start`} onClick={() => { void navigator.clipboard.writeText(o.link!); setCopied(true); }}>
-              {copied ? "Copiado" : "Copiar convite"}
-            </button>
-          </>
-        ) : (
-          <>
-            <p>Convite não gerado: {o.inviteError}</p>
-            <WhatsAppButton phone={p.phone} label="Abrir WhatsApp com a aprovação" text={msg({})} />
-          </>
-        )}
-        <Link prefetch={false} href={`/admin/creators/${o.creatorId}`} className={`${ui.link} self-start`}>Abrir a ficha</Link>
-      </Done>
-    );
   }
   return (
     <form action={action} className="flex flex-col gap-3">
       <input type="hidden" name="applicationId" value={p.applicationId} />
-      {viaContract && <p className={ui.hint}>Ao aprovar, o contrato sai sozinho pelo Autentique, no modelo do tipo e do recebimento abaixo. Cupom, plataforma e pedidos ficam travados até ela assinar.</p>}
+      <p className={ui.hint}>
+        Ao aprovar, ela espera o onboarding com a equipe: cupom, plataforma e pedidos ficam travados. Depois do onboarding, marque &quot;Onboarding feito&quot; na aba
+        Onboarding e assinatura{viaContract ? ": o contrato sai sozinho pelo Autentique, no modelo do tipo e do recebimento abaixo, e tudo libera quando ela assinar." : " e tudo libera na hora."}
+      </p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <label className={ui.label}>
           Cupom
@@ -171,7 +147,7 @@ function ApproveForm(p: Person & { hasLogin: boolean; email: string | null; coup
         </label>
       </div>
       <Msg state={state?.error ? { error: state.error } : undefined} />
-      <button className={`${ui.btn} self-start`} disabled={pending}>{pending ? "Aprovando…" : viaContract ? "Aprovar e enviar o contrato" : p.hasLogin ? "Aprovar: criar cupom na Shopify" : "Aprovar: criar cupom na Shopify e convite"}</button>
+      <button className={`${ui.btn} self-start`} disabled={pending}>{pending ? "Aprovando…" : p.hasLogin ? "Aprovar" : "Aprovar e gerar convite"}</button>
     </form>
   );
 }

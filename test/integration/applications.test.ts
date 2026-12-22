@@ -1,4 +1,4 @@
-import { confirmSignedOutside } from "@/lib/autentique/applications";
+import { confirmOnboarding, confirmSignedOutside } from "@/lib/autentique/applications";
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { loadActor } from "@/lib/auth/actor";
@@ -83,6 +83,9 @@ describe("candidatas do formulário Hunter (banco real)", () => {
     expect(r.awaitingContract).toBe(true);
     expect(shop.calls.length).toBe(before);
     expect(await prisma.creator.findUniqueOrThrow({ where: { id: r.creatorId } })).toMatchObject({ pendingCouponCode: code, contractSigned: false });
+    // D-ONBOARDFIRST: nada libera antes do onboarding.
+    await expect(confirmSignedOutside(prisma, gestao, r.creatorId, { clientFor: shop.clientFor, origin: null })).rejects.toThrow(/onboarding/);
+    expect(await confirmOnboarding(prisma, gestao, r.creatorId)).toEqual({ contract: true, activated: false });
     expect(await confirmSignedOutside(prisma, gestao, r.creatorId, { clientFor: shop.clientFor, origin: null })).toEqual({ activated: true });
     const creator = await prisma.creator.findUniqueOrThrow({
       where: { id: r.creatorId },
@@ -116,7 +119,13 @@ describe("candidatas do formulário Hunter (banco real)", () => {
     expect(await prisma.creator.findUniqueOrThrow({ where: { id: r.creatorId } })).toMatchObject({ contractSigned: false, contractStart: null, contractTemplateId: template.id, receivesAsIndividual: false, pendingCouponCode: base.couponCode });
     expect(await prisma.kitGrant.count({ where: { creatorId: r.creatorId } })).toBe(0);
     expect(await prisma.coupon.count({ where: { brandId: brand.id, code: base.couponCode } })).toBe(0);
+    // D-ONBOARDFIRST: o contrato só sai depois do onboarding.
+    expect(await prisma.job.count({ where: { type: "autentique.creator_contract", dedupeKey: `contract-creator:${r.creatorId}` } })).toBe(0);
+    await expect(confirmOnboarding(prisma, await userWith("PAGAMENTO", brand.id), r.creatorId)).rejects.toThrow(/permissão/);
+    await confirmOnboarding(prisma, gestao, r.creatorId, { now: new Date("2026-10-27T15:00:00Z") });
+    expect(await prisma.creator.findUniqueOrThrow({ where: { id: r.creatorId } })).toMatchObject({ awaitingOnboardingAt: null, onboardedAt: new Date("2026-10-27T15:00:00Z"), onboardedById: gestao.userId });
     expect(await prisma.job.count({ where: { type: "autentique.creator_contract", dedupeKey: `contract-creator:${r.creatorId}` } })).toBe(1);
+    await expect(confirmOnboarding(prisma, gestao, r.creatorId)).rejects.toThrow(/já foi marcado/);
 
     await expect(confirmSignedOutside(prisma, await userWith("PAGAMENTO", brand.id), r.creatorId)).rejects.toThrow(/permissão/);
     const now = new Date("2026-10-28T15:00:00Z");
@@ -183,6 +192,7 @@ describe("candidatas do formulário Hunter (banco real)", () => {
     const b = await received(brand.slug);
     await expect(approveApplication(prisma, gestao, { applicationId: b.id, couponCode: code, category: "UGC", rateBps: 0, discountBps: 1000 }, spy.clientFor)).rejects.toThrow(/reservado/);
 
+    await confirmOnboarding(prisma, gestao, r.creatorId);
     const refuses = fakeShopify(() => ({ discountCodeBasicCreate: { codeDiscountNode: null, userErrors: [{ field: ["code"], code: "TAKEN", message: "Code must be unique" }] } }));
     const out = await confirmSignedOutside(prisma, gestao, r.creatorId, { clientFor: refuses.clientFor, origin: null });
     expect(out).toMatchObject({ activated: false, error: expect.stringMatching(/já existe na loja/) });
@@ -192,9 +202,41 @@ describe("candidatas do formulário Hunter (banco real)", () => {
     expect(spy.calls).toHaveLength(1);
   });
 
+  it("D-ONBOARDFIRST: marca sem Autentique: aprovar espera o onboarding; 'Onboarding feito' ativa na hora (cupom, kit, portal, mensagem)", async () => {
+    const { brand } = await seedBrand(prisma);
+    await prisma.brand.update({ where: { id: brand.id }, data: { contractLock: false } });
+    const gestao = await userWith("GESTAO", brand.id);
+    const a = await received(brand.slug);
+    const code = letters(6);
+    const spy = fakeShopify();
+    const r = await approveApplication(prisma, gestao, { applicationId: a.id, couponCode: code, category: "INFLUENCER", rateBps: 1500, discountBps: 500 }, spy.clientFor);
+    // Nada na loja, nenhum kit, nenhum contrato: espera o onboarding com o portal travado.
+    expect(spy.calls).toHaveLength(0);
+    expect(await prisma.creator.findUniqueOrThrow({ where: { id: r.creatorId } })).toMatchObject({ contractSigned: false, pendingCouponCode: code, onboardedAt: null });
+    expect((await prisma.creator.findUniqueOrThrow({ where: { id: r.creatorId } })).awaitingOnboardingAt).not.toBeNull();
+    expect(await prisma.kitGrant.count({ where: { creatorId: r.creatorId } })).toBe(0);
+    expect(await prisma.job.count({ where: { dedupeKey: `contract-creator:${r.creatorId}` } })).toBe(0);
+    const waiting = await listApplications(prisma, gestao, "WAITING");
+    expect(waiting.rows.find((x) => x.id === a.id)?.awaitingContract).toEqual({ signed: false, onboarding: true });
+
+    const now = new Date("2026-12-23T15:00:00Z");
+    expect(await confirmOnboarding(prisma, gestao, r.creatorId, { clientFor: spy.clientFor, origin: null, now })).toEqual({ contract: false, activated: true });
+    expect(spy.calls).toHaveLength(1);
+    expect(await prisma.creator.findUniqueOrThrow({ where: { id: r.creatorId } })).toMatchObject({
+      awaitingOnboardingAt: null, awaitingContractAt: null, contractSigned: true, contractStart: new Date("2026-12-23T00:00:00Z"), onboardedAt: now, onboardedById: gestao.userId,
+    });
+    expect(await prisma.kitGrant.count({ where: { creatorId: r.creatorId, kind: "WELCOME" } })).toBe(1);
+    expect(await prisma.coupon.count({ where: { brandId: brand.id, code } })).toBe(1);
+    expect(await prisma.notification.count({ where: { creatorId: r.creatorId, kind: "PARTNERSHIP_ACTIVE" } })).toBe(1);
+    expect(await prisma.auditLog.count({ where: { action: "creator.onboarded", entityId: r.creatorId } })).toBe(1);
+  });
+
   it("trava do banco: decisão coerente e nome preenchido", async () => {
     const { brand } = await seedBrand(prisma);
     const a = await received(brand.slug);
+    // D-ONBOARDFIRST: esperar o onboarding é uma etapa da espera do contrato.
+    const c = await prisma.creator.findFirstOrThrow({ where: { brandId: brand.id } });
+    await expectDbError(prisma.creator.update({ where: { id: c.id }, data: { awaitingOnboardingAt: new Date(), awaitingContractAt: null } }), /Creator_onboarding_waits_contract/);
     await expectDbError(prisma.creatorApplication.update({ where: { id: a.id }, data: { status: "APPROVED", decidedAt: new Date(), decidedById: "x" } }), /CreatorApplication_decided/);
     await expectDbError(prisma.creatorApplication.update({ where: { id: a.id }, data: { fullName: " " } }), /CreatorApplication_name/);
   });

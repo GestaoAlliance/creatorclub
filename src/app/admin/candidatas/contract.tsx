@@ -1,11 +1,11 @@
 "use client";
 
-import { FileSignature, RefreshCw } from "lucide-react";
+import { FileSignature, RefreshCw, Users } from "lucide-react";
 import { useActionState, useState } from "react";
 import { Msg } from "@/components/ui/msg";
 import { badge, ui } from "@/components/ui/styles";
 import { contractBadge, contractLinkNote, rejectionMessage } from "@/domain";
-import { checkContractAction, sendContractAction, signedOutsideAction, undoApprovalAction } from "./actions";
+import { checkContractAction, onboardedAction, sendContractAction, signedOutsideAction, undoApprovalAction } from "./actions";
 import { Done, WhatsAppButton } from "./forms";
 
 const when = (d: Date) => d.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -35,14 +35,21 @@ export type ContractInfo = {
  * Contrato pelo Autentique depois da aprovação (D-CONTRACTFLOW): situação, link de assinatura, conferir agora e
  * reenviar (cancela o contrato ainda não assinado e manda de novo, com os valores da aprovação).
  */
-export function ContractBox(p: {
+type ContractBoxProps = {
   creatorId: string;
   contract: ContractInfo | null;
   error: string | null;
-  awaiting: { signed: boolean } | null;
+  awaiting: { signed: boolean; onboarding?: boolean } | null;
   canManage: boolean;
   person: { name: string; phone: string | null; brand: string };
-}) {
+};
+
+export function ContractBox(p: ContractBoxProps) {
+  // D-ONBOARDFIRST: antes do onboarding não há contrato; a caixa mostra só o onboarding.
+  return p.awaiting?.onboarding ? <OnboardingBox creatorId={p.creatorId} canManage={p.canManage} person={p.person} /> : <ContractDetails {...p} />;
+}
+
+function ContractDetails(p: ContractBoxProps) {
   const c = p.contract;
   const b = p.awaiting?.signed && c?.status === "SIGNED" ? { label: "assinado: ativando a parceria", tone: "amber" as const } : !p.awaiting && c?.status === "SIGNED" ? { label: "parceria ativa", tone: "green" as const } : contractBadge(c, p.error);
   const [check, checkAction, checking] = useActionState(checkContractAction, undefined);
@@ -108,6 +115,32 @@ export function ContractBox(p: {
       <Msg state={check} />
       <Msg state={send} />
       <Msg state={outside} />
+    </section>
+  );
+}
+
+/**
+ * D-ONBOARDFIRST: aprovada esperando o onboarding com a equipe. "Onboarding feito" segue para o contrato (marca com
+ * Autentique) ou ativa a parceria na hora (sem Autentique).
+ */
+function OnboardingBox(p: { creatorId: string; canManage: boolean; person: { name: string; phone: string | null; brand: string } }) {
+  const [state, action, pending] = useActionState(onboardedAction, undefined);
+  return (
+    <section className={`${ui.inset} flex flex-col gap-2 text-sm`}>
+      <p className="flex flex-wrap items-center gap-2">
+        <Users className="size-4 text-stone-500" />
+        <span className="font-medium">Onboarding</span>
+        <span className={badge.amber}>aguardando onboarding</span>
+      </p>
+      <p className={ui.hint}>Aprovada, com o cupom reservado. Cupom, plataforma e pedidos só liberam depois do onboarding com a equipe (e do contrato, quando a marca usa o Autentique).</p>
+      {p.canManage && !state?.ok && (
+        <form action={action} onSubmit={(e) => { if (!confirm(`Confirmar que ${p.person.name} já fez o onboarding?`)) e.preventDefault(); }}>
+          <input type="hidden" name="creatorId" value={p.creatorId} />
+          <button className={`${ui.btnSm} self-start`} disabled={pending}>{pending ? "Marcando…" : "Onboarding feito"}</button>
+        </form>
+      )}
+      <Msg state={state} />
+      {p.canManage && !state?.ok && <UndoApproval creatorId={p.creatorId} person={p.person} />}
     </section>
   );
 }

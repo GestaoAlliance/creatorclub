@@ -1,15 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
-import { setupBlockMessage, addMonthsToDay, contractEndDay, applicationPriority, assertBps, notices, WELCOME_PRODUCTS, WELCOME_VIDEO_PRODUCTS, WELCOME_VIDEOS, welcomePreset, birthdayLabel, dayKey, parseBirthDate, filterApplications, findDuplicates, normalizeCouponCode, parseFollowers, selfApplicationMatch, usableHandle, validateNewCouponCode, wantedBrands, type ApplicationFilters, type DupSource } from "@/domain";
+import { setupBlockMessage, applicationPriority, assertBps, WELCOME_PRODUCTS, WELCOME_VIDEO_PRODUCTS, WELCOME_VIDEOS, birthdayLabel, dayKey, parseBirthDate, filterApplications, findDuplicates, normalizeCouponCode, parseFollowers, selfApplicationMatch, usableHandle, validateNewCouponCode, wantedBrands, type ApplicationFilters, type DupSource } from "@/domain";
 import type { Actor } from "@/lib/auth/actor";
 import { brandsWith, can } from "@/lib/auth/permissions";
 import { normalizeEmail } from "@/lib/auth/rules";
 import { isValidCpf } from "@/lib/terms/terms";
-import { CouponCreateError, createDiscountInShopify, validCouponDiscount } from "@/lib/coupons/create";
+import { validCouponDiscount } from "@/lib/coupons/create";
 import { defaultClientFactory, type ClientFactory } from "@/lib/shopify/jobs";
-import { notify } from "@/lib/notifications/notify";
 import { hunterLinkIdFor } from "./hunters";
-import { cancelApplicationContracts, enqueueCreatorContract } from "@/lib/autentique/applications";
+import { cancelApplicationContracts } from "@/lib/autentique/applications";
 import type { Fetcher } from "@/lib/autentique/client";
 
 /**
@@ -343,7 +342,7 @@ export async function listApplications(prisma: PrismaClient, actor: Actor | null
   const noKit = new Set((await prisma.brand.findMany({ where: { id: { in: brandIds } }, select: { id: true, welcomeOneIds: true, welcomeTwoIds: true, welcomeTwoOffered: true } })).filter((b) => welcomeWithoutKit(b)).map((b) => b.id));
   // D-CONTRACTFLOW: aprovada esperando o contrato (portal travado até assinar e ativar).
   const awaiting = new Map(
-    (await prisma.creator.findMany({ where: { id: { in: mapped.flatMap((m) => (m.creatorId ? [m.creatorId] : [])) }, awaitingContractAt: { not: null } }, select: { id: true, contractSigned: true } })).map((c) => [c.id, c]),
+    (await prisma.creator.findMany({ where: { id: { in: mapped.flatMap((m) => (m.creatorId ? [m.creatorId] : [])) }, awaitingContractAt: { not: null } }, select: { id: true, contractSigned: true, awaitingOnboardingAt: true } })).map((c) => [c.id, c]),
   );
   const lastRequest = new Map<string, (typeof requests)[number]>();
   for (const r of requests) if (r.applicationId && !lastRequest.has(r.applicationId)) lastRequest.set(r.applicationId, r);
@@ -354,7 +353,13 @@ export async function listApplications(prisma: PrismaClient, actor: Actor | null
       ...m,
       autentique: locked.has(m.brandId),
       kit: !noKit.has(m.brandId),
-      awaitingContract: m.creatorId ? (awaiting.get(m.creatorId) ? { signed: awaiting.get(m.creatorId)!.contractSigned === true } : null) : null,
+      awaitingContract: m.creatorId
+        ? (() => {
+            const w = awaiting.get(m.creatorId);
+            // D-ONBOARDFIRST: `onboarding` = ainda esperando o onboarding com a equipe (o contrato não saiu).
+            return w ? { signed: w.contractSigned === true, onboarding: w.awaitingOnboardingAt !== null } : null;
+          })()
+        : null,
       contractError: contractError.get(m.id) ?? null,
       contract: r
         ? {
@@ -444,9 +449,7 @@ export async function approveApplication(
       : null;
   if (input.contractTemplateId && !template) throw new ApplicationError("Versão de contrato inválida.");
   if (!template && (await prisma.contractTemplate.count({ where: { brandId: app.brandId } })) > 0) throw new ApplicationError("Escolha a versão do contrato que ela assinou.");
-  const start = dayKey(now);
-
-  // F3: confere tudo antes de ir à Shopify; o cupom é criado lá primeiro e, se a Shopify recusar, nada é gravado.
+  // Confere tudo antes de gravar (o cupom só é criado na Shopify depois do onboarding e do contrato).
   if (await prisma.coupon.findUnique({ where: { brandId_code: { brandId: app.brandId, code: coupon.code } }, select: { id: true } }))
     throw new ApplicationError(`O cupom ${coupon.code} já existe nesta marca. Escolha outro.`);
   if (await prisma.creator.findFirst({ where: { brandId: app.brandId, pendingCouponCode: coupon.code }, select: { id: true } }))
@@ -461,13 +464,8 @@ export async function approveApplication(
   if (known?.creators.some((c) => c.brandId === app.brandId && c.id !== returning?.id)) throw new ApplicationError("Esta pessoa já é creator nesta marca.");
   // D-MULTIBRAND (2026-11-07, muda D-BRANDISOLATION): a gestora da marca aprova quem já é creator de outra marca; a conta
   // (dados da pessoa) é a mesma, mas vendas, saldo, cupom e contrato de cada marca continuam separados.
-  let shopifyId: string | null = null;
-  try {
-    if (!autentique) shopifyId = await createDiscountInShopify(prisma, app.brandId, coupon.code, input.discountBps, clientFor, now);
-  } catch (error) {
-    if (error instanceof CouponCreateError) throw new ApplicationError(`Cupom não criado na Shopify: ${error.message} Nada foi gravado.`);
-    throw error;
-  }
+  // D-ONBOARDFIRST (2026-12-22): aprovar não cria nada na loja; o cupom fica reservado até o onboarding e o contrato.
+  const shopifyId: string | null = null;
 
   let created: { creatorId: string; accountId: string; couponCode: string; awaitingContract: boolean };
   try {
@@ -515,18 +513,21 @@ export async function approveApplication(
           // versão. Sem contrato no portal.
           contractTemplateId: template?.id ?? null,
           contractRequiredAt: null,
-          // D-CONTRACTFLOW: com Autentique, o contrato vale da assinatura; até lá o portal fica travado e o cupom reservado.
-          ...(autentique
-            ? { contractSigned: false, contractStart: null, contractEnd: null, awaitingContractAt: now, pendingCouponCode: coupon.code, pendingDiscountBps: input.discountBps }
-            : {
-                contractSigned: true,
-                contractStart: new Date(`${start}T00:00:00Z`),
-                contractEnd: template && contractEndDay(start, template.months) ? new Date(`${contractEndDay(start, template.months)}T00:00:00Z`) : null,
-              }),
+          // D-CONTRACTFLOW: o contrato vale da assinatura; até lá o portal fica travado e o cupom reservado.
+          // D-ONBOARDFIRST: antes do contrato, ela espera o onboarding com a equipe (todas as marcas).
+          contractSigned: false,
+          contractStart: null,
+          contractEnd: null,
+          awaitingContractAt: now,
+          awaitingOnboardingAt: now,
+          onboardedAt: null,
+          onboardedById: null,
+          pendingCouponCode: coupon.code,
+          pendingDiscountBps: input.discountBps,
           // Pedido da Vanessa (2026-10-27): creator CPF saca com recibo; creator CNPJ, com nota fiscal.
           receivesAsIndividual: input.receivesAsIndividual ?? cnpjDigits.length !== 14,
           // D-GOALKIT: as janelas da meta de vendas (45 dias, depois 30) começam na aprovação (com Autentique, na assinatura).
-          goalStartAt: autentique ? null : new Date(`${start}T00:00:00Z`),
+          goalStartAt: null,
           welcomeVideos: input.welcomeWithVideos ? WELCOME_VIDEOS : 0,
       } satisfies Prisma.CreatorUncheckedUpdateInput;
       let creator: { id: string };
@@ -539,23 +540,8 @@ export async function approveApplication(
       } else {
         creator = await tx.creator.create({ data: { ...fields, brandId: app.brandId, accountId: account.id, source: "hunter_form" }, select: { id: true } });
       }
-      if (autentique) {
-        // D-CONTRACTFLOW: o contrato sai sozinho (tarefa gravada junto com a creator).
-        await enqueueCreatorContract(tx, app.brandId, creator.id, now);
-      } else {
-        const c = await tx.coupon.create({
-          data: { brandId: app.brandId, code: coupon.code, kind: "CREATOR", classifiedAt: now, classifiedById: actor.userId, discountBps: input.discountBps, shopifyId },
-        });
-        await tx.couponAssignment.create({
-          data: { brandId: app.brandId, couponId: c.id, creatorId: creator.id, validFrom: now, createdById: actor.userId, confirmedAt: now, confirmedById: actor.userId },
-        });
-        // D-D4SIGN: 1 produto de boas-vindas em todas as marcas, para ela escolher na aba Pedidos; D-WELCOMEVIDEO: 2 na Opção 2.
-        const month = start.slice(0, 7);
-        // D-RETURNAPP: quem voltou das ativas e já tem o envio inicial (ainda não escolhido) fica com ele.
-        if (!returning || !(await tx.kitGrant.findFirst({ where: { creatorId: creator.id, kind: "WELCOME" }, select: { id: true } })))
-          await tx.kitGrant.create({ data: { brandId: app.brandId, creatorId: creator.id, kind: "WELCOME", month, salesCents: 0, products: welcomeProducts, presetProductIds: welcomePreset(brand, welcomeProducts) } });
-        await notify(tx, [{ brandId: app.brandId, creatorId: creator.id, notice: notices.kitAvailable("WELCOME", month, welcomeProducts, brand.slug) }]);
-      }
+      // D-ONBOARDFIRST: nada sai agora. Depois do onboarding, a equipe marca "Onboarding feito": com o Autentique da
+      // marca, o contrato sai sozinho; sem ele, a parceria é ativada na hora (cupom, kit, portal e mensagem).
       await tx.commissionPolicy.create({
         data: { brandId: app.brandId, creatorId: creator.id, rateBps: input.rateBps, validFrom: now, createdById: actor.userId, confirmedAt: now, confirmedById: actor.userId },
       });
@@ -572,10 +558,10 @@ export async function approveApplication(
           action: "application.approved",
           entity: "CreatorApplication",
           entityId: app.id,
-          after: { creatorId: creator.id, reactivated: returning ? true : undefined, coupon: coupon.code, shopifyId, receivesAsIndividual: input.receivesAsIndividual ?? cnpjDigits.length !== 14, contractTemplateId: template?.id ?? null, awaitingContract: autentique, contractStart: autentique ? null : start, welcomeProducts, welcomeVideos: input.welcomeWithVideos ? WELCOME_VIDEOS : 0, category: input.category, rateBps: input.rateBps, discountBps: input.discountBps },
+          after: { creatorId: creator.id, reactivated: returning ? true : undefined, coupon: coupon.code, shopifyId, receivesAsIndividual: input.receivesAsIndividual ?? cnpjDigits.length !== 14, contractTemplateId: template?.id ?? null, awaitingContract: true, awaitingOnboarding: true, contractLock: autentique, welcomeProducts, welcomeVideos: input.welcomeWithVideos ? WELCOME_VIDEOS : 0, category: input.category, rateBps: input.rateBps, discountBps: input.discountBps },
         },
       });
-      return { creatorId: creator.id, accountId: account.id, couponCode: coupon.code, awaitingContract: autentique };
+      return { creatorId: creator.id, accountId: account.id, couponCode: coupon.code, awaitingContract: true };
     });
   } catch (error) {
     // Raro (outra pessoa decidiu ao mesmo tempo): o desconto já existe na loja e precisa ser apagado lá.

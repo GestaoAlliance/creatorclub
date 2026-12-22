@@ -5,6 +5,7 @@ import {
   AUTENTIQUE_CHECK_JOB,
   awaitingContract,
   checkContracts,
+  confirmOnboarding,
   CONTRACT_LINK_JOB,
   CONTRACT_SEND_JOB,
   enqueueDueContractChecks,
@@ -25,6 +26,13 @@ import { listCreators } from "@/lib/creators/profile";
 import { CompanyOwnerError, setCompanyOwner } from "@/lib/creators/company-owner";
 import type { ShopifyClient } from "@/lib/shopify/client";
 import { expectDbError, letters, seedBrand, testClient } from "./fixtures";
+
+/** D-ONBOARDFIRST: aprovar e marcar o onboarding (o contrato só sai depois dele). */
+async function approveOnboarded(...args: Parameters<typeof approveApplication>) {
+  const r = await approveApplication(...args);
+  await confirmOnboarding(args[0], args[1], r.creatorId, { clientFor: args[2 + 1] as never, origin: null, ...(args[4] ? { now: args[4] } : {}) });
+  return r;
+}
 
 const prisma = testClient();
 const encKey = randomBytes(32);
@@ -127,7 +135,7 @@ describe("contrato pelo Autentique depois da aprovação (D-CONTRACTFLOW, banco 
     expect(await prisma.creatorApplication.findUniqueOrThrow({ where: { id: app.id } })).toMatchObject({ payoutAnswer: "Pessoa física (CPF)" });
     const code = letters(6);
     shopCalls.length = 0;
-    const r = await approveApplication(
+    const r = await approveOnboarded(
       prisma, s.gestao,
       { applicationId: app.id, couponCode: code, category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true, welcomeWithVideos: true },
       shop,
@@ -196,7 +204,7 @@ describe("contrato pelo Autentique depois da aprovação (D-CONTRACTFLOW, banco 
   it("modelo que falta fica escrito para a Gestão; reenviar cancela o anterior; recusa no Autentique fica registrada", async () => {
     const s = await setup();
     const app = await apply(s.brand.slug, { "Vai receber como:": "Empresa (CNPJ)", "CNPJ: ": "11.222.333/0001-81" });
-    const r = await approveApplication(prisma, s.gestao, { applicationId: app.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: false, welcomeWithVideos: false }, shop);
+    const r = await approveOnboarded(prisma, s.gestao, { applicationId: app.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: false, welcomeWithVideos: false }, shop);
     await runCreatorContractJob(prisma, r.creatorId, { fetcher: s.aut.fetcher, encKey });
     expect((await prisma.creatorApplication.findUniqueOrThrow({ where: { id: app.id } })).contractError).toMatch(/Influencer · empresa \(CNPJ\)"/);
     expect(await prisma.contractRequest.count({ where: { creatorId: r.creatorId } })).toBe(0);
@@ -235,7 +243,7 @@ describe("contrato pelo Autentique depois da aprovação (D-CONTRACTFLOW, banco 
     const s = await setup();
     await publishContract(prisma, s.sa, { brandId: s.brand.id, kind: "INFLUENCER", title: "Contrato Influencer", body: `INFLUENCER. ${BODY}` });
     const app = await apply(s.brand.slug, { "Vai receber como:": "Empresa (CNPJ)", "CNPJ: ": "11.222.333/0001-81" });
-    const r = await approveApplication(prisma, s.gestao, { applicationId: app.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: false }, shop);
+    const r = await approveOnboarded(prisma, s.gestao, { applicationId: app.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: false }, shop);
     const now = new Date("2026-11-03T15:10:00Z");
     await enqueueDueContractChecks(prisma, now);
     const hour = Math.floor(now.getTime() / 3_600_000);
@@ -252,7 +260,7 @@ describe("contrato pelo Autentique depois da aprovação (D-CONTRACTFLOW, banco 
     const s = await setup();
     const app = await apply(s.brand.slug);
     const code = letters(6);
-    const r = await approveApplication(prisma, s.gestao, { applicationId: app.id, couponCode: code, category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true }, shop);
+    const r = await approveOnboarded(prisma, s.gestao, { applicationId: app.id, couponCode: code, category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true }, shop);
     const sent = await sendCreatorContract(prisma, s.gestao, r.creatorId, { fetcher: s.aut.fetcher, encKey });
     const hunter = await s.mk("HUNTER");
     await expect(undoApproval(prisma, hunter, r.creatorId, "não assinou", { fetcher: s.aut.fetcher, encKey })).rejects.toThrow(/Sem permissão/);
@@ -265,14 +273,14 @@ describe("contrato pelo Autentique depois da aprovação (D-CONTRACTFLOW, banco 
     expect(await prisma.creatorApplication.findUniqueOrThrow({ where: { id: app.id } })).toMatchObject({ status: "REJECTED", creatorId: null, decisionNote: "não assinou em 10 dias" });
     // O cupom reservado fica livre para outra aprovação.
     const other = await apply(s.brand.slug);
-    await expect(approveApplication(prisma, s.gestao, { applicationId: other.id, couponCode: code, category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true }, shop)).resolves.toMatchObject({ awaitingContract: true });
+    await expect(approveOnboarded(prisma, s.gestao, { applicationId: other.id, couponCode: code, category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true }, shop)).resolves.toMatchObject({ awaitingContract: true });
     await expect(undoApproval(prisma, s.gestao, r.creatorId, "de novo", { fetcher: s.aut.fetcher, encKey })).rejects.toThrow(/ainda não assinou/);
   });
 
   it("D-CONTRACTREMIND: lembrete no WhatsApp no dia 3 e no dia 7 (uma vez cada, no horário); no dia 7 entra em Ações", async () => {
     const s = await setup();
     const app = await apply(s.brand.slug);
-    const r = await approveApplication(prisma, s.gestao, { applicationId: app.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true }, shop);
+    const r = await approveOnboarded(prisma, s.gestao, { applicationId: app.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true }, shop);
     const sentAt = new Date("2026-11-02T15:00:00Z");
     const sent = await sendCreatorContract(prisma, s.gestao, r.creatorId, { fetcher: s.aut.fetcher, encKey, now: sentAt });
     await prisma.contractRequest.update({ where: { id: sent!.requestId }, data: { sentAt } });
@@ -309,8 +317,12 @@ describe("contrato pelo Autentique depois da aprovação (D-CONTRACTFLOW, banco 
     const s = await setup();
     const deps = { fetcher: s.aut.fetcher, encKey, clientFor: shop, origin: null };
     const app = await apply(s.brand.slug);
-    const r = await approveApplication(prisma, s.gestao, { applicationId: app.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true }, shop);
+    const r = await approveOnboarded(prisma, s.gestao, { applicationId: app.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true }, shop);
     const sent = await sendCreatorContract(prisma, s.gestao, r.creatorId, deps);
+    // D-ONBOARDFIRST: quem ainda espera o onboarding não é liberada ao desligar a trava.
+    const early = await approveApplication(prisma, s.gestao, { applicationId: (await apply(s.brand.slug)).id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true }, shop);
+    await expect(sendCreatorContract(prisma, s.gestao, early.creatorId, deps)).rejects.toThrow(/onboarding/);
+    expect(await awaitingContract(prisma, early.creatorId)).toEqual({ onboarding: true, signed: false, status: null, signLink: null, email: null });
     await expect(setContractLock(prisma, await s.mk("HUNTER"), s.brand.id, false, deps)).rejects.toThrow(/Sem permissão/);
 
     // A Gestão da marca também pode (pedido do responsável: a Fátima, na Revita).
@@ -321,19 +333,21 @@ describe("contrato pelo Autentique depois da aprovação (D-CONTRACTFLOW, banco 
     const released = await prisma.creator.findUniqueOrThrow({ where: { id: r.creatorId }, include: { couponAssignments: true } });
     expect(released).toMatchObject({ awaitingContractAt: null, contractSigned: true, pendingCouponCode: null });
     expect(released.couponAssignments).toHaveLength(1);
+    expect((await prisma.creator.findUniqueOrThrow({ where: { id: early.creatorId } })).awaitingOnboardingAt).not.toBeNull();
 
     // Aprovar com a trava desligada: cupom na hora, sem esperar contrato.
     const other = await apply(s.brand.slug);
     expect((await listApplications(prisma, s.gestao)).rows.find((x) => x.id === other.id)?.autentique).toBe(false);
     shopCalls.length = 0;
-    const r2 = await approveApplication(prisma, s.gestao, { applicationId: other.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true, contractTemplateId: s.template.id }, shop);
-    expect(r2.awaitingContract).toBe(false);
+    const r2 = await approveOnboarded(prisma, s.gestao, { applicationId: other.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true, contractTemplateId: s.template.id }, shop);
+    // D-ONBOARDFIRST: aprovar espera o onboarding; com a trava desligada, o "Onboarding feito" já ativa (cupom na hora).
+    expect(await prisma.creator.findUniqueOrThrow({ where: { id: r2.creatorId } })).toMatchObject({ awaitingContractAt: null, contractSigned: true });
     expect(shopCalls).toHaveLength(1);
 
     // Ligar de novo: aprovar volta a travar.
     await setContractLock(prisma, s.sa, s.brand.id, true, deps);
     const third = await apply(s.brand.slug);
-    expect((await approveApplication(prisma, s.gestao, { applicationId: third.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true }, shop)).awaitingContract).toBe(true);
+    expect((await approveOnboarded(prisma, s.gestao, { applicationId: third.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true }, shop)).awaitingContract).toBe(true);
     expect(await prisma.auditLog.count({ where: { entityId: s.brand.id, action: "brand.contract_lock" } })).toBe(2);
   });
 
@@ -345,7 +359,7 @@ describe("contrato pelo Autentique depois da aprovação (D-CONTRACTFLOW, banco 
     await prisma.brand.update({ where: { id: s.brand.id }, data: { welcomeOneIds: [serum!.id], welcomeTwoIds: [serum!.id, gel!.id] } });
     const app = await apply(s.brand.slug, { "Envio inicial:": "2 produtos + 3 vídeos para a marca: Sérum e Gel em Creme" });
     expect((await listApplications(prisma, s.gestao)).rows.find((x) => x.id === app.id)?.welcomeAnswer).toContain("2 produtos");
-    const r = await approveApplication(prisma, s.gestao, { applicationId: app.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true, welcomeWithVideos: true }, shop);
+    const r = await approveOnboarded(prisma, s.gestao, { applicationId: app.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true, welcomeWithVideos: true }, shop);
     await runCreatorContractJob(prisma, r.creatorId, deps);
     const req = await prisma.contractRequest.findFirstOrThrow({ where: { creatorId: r.creatorId } });
     expect(req.body.startsWith("INFLUENCER_PF_2. Maria da Silva")).toBe(true);
@@ -359,7 +373,7 @@ describe("contrato pelo Autentique depois da aprovação (D-CONTRACTFLOW, banco 
     s.aut.state.noLink = true;
     const deps = { fetcher: s.aut.fetcher, encKey };
     const app = await apply(s.brand.slug);
-    const r = await approveApplication(prisma, s.gestao, { applicationId: app.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true }, shop);
+    const r = await approveOnboarded(prisma, s.gestao, { applicationId: app.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true }, shop);
     const sent = await sendCreatorContract(prisma, s.gestao, r.creatorId, deps);
     expect(await prisma.contractRequest.findUniqueOrThrow({ where: { id: sent!.requestId } })).toMatchObject({ signLink: "https://assina.ae/link-1" });
 
@@ -379,7 +393,7 @@ describe("quem assina pela empresa (D-COSIGNER, banco real)", () => {
     const s = await setup();
     await prisma.brand.update({ where: { id: s.brand.id }, data: { contractSignerName: "Sócia da Marca", contractSignerEmail: "socia@empresa.test" } });
     const app = await apply(s.brand.slug);
-    const r = await approveApplication(prisma, s.gestao, { applicationId: app.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true }, shop);
+    const r = await approveOnboarded(prisma, s.gestao, { applicationId: app.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: true }, shop);
     const creatorEmail = (await prisma.creator.findUniqueOrThrow({ where: { id: r.creatorId }, include: { account: true } })).account.email.toLowerCase();
     // O Autentique devolve a sócia primeiro, com link: o link gravado precisa ser o da creator.
     let socia: "none" | "signed" = "none";
@@ -425,7 +439,7 @@ describe("CNPJ de outra pessoa: duas assinaturas (D-COMPANYOWNER, banco real)", 
     const s = await setup();
     await publishContract(prisma, s.sa, { brandId: s.brand.id, kind: "INFLUENCER_PJ", title: "Contrato PJ", body: `INFLUENCER_PJ. ${BODY}` });
     const app = await apply(s.brand.slug, { "Vai receber como:": "Empresa (CNPJ)", "CNPJ: ": "11.222.333/0001-81" });
-    const r = await approveApplication(prisma, s.gestao, { applicationId: app.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: false, welcomeWithVideos: false }, shop);
+    const r = await approveOnboarded(prisma, s.gestao, { applicationId: app.id, couponCode: letters(6), category: "INFLUENCER", rateBps: 1500, discountBps: 1000, receivesAsIndividual: false, welcomeWithVideos: false }, shop);
     await runCreatorContractJob(prisma, r.creatorId, { fetcher: s.aut.fetcher, encKey });
     await prisma.contractRequest.updateMany({ where: { creatorId: r.creatorId }, data: { status: "CANCELLED" } });
 
