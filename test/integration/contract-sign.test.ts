@@ -39,8 +39,8 @@ async function setup() {
   const code = letters(6);
   const r = await approveApplication(prisma, sa, { applicationId: app.id, couponCode: code, category: "INFLUENCER", rateBps: 1500, discountBps: 500, contractTemplateId: template.id }, shop);
   // D-CONTRACTLOCK: aprovar trava; a Gestão marca "Contrato assinado" e a parceria fica ativa (cupom criado).
-  await confirmOnboarding(prisma, sa, r.creatorId); // D-ONBOARDFIRST
   await confirmSignedOutside(prisma, sa, r.creatorId, { clientFor: shop, origin: null });
+  await confirmOnboarding(prisma, sa, r.creatorId, { clientFor: shop, origin: null }); // D-ONBOARDFIRST
   // D-D4SIGN: a aprovação já sai com o contrato assinado; aqui volta ao jeito antigo (assinar no portal), que segue
   // valendo para quem foi aprovada antes da mudança.
   await prisma.creator.update({ where: { id: r.creatorId }, data: { contractSigned: null, contractStart: null, contractEnd: null, contractRequiredAt: new Date() } });

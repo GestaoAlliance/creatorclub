@@ -45,8 +45,9 @@ type ContractBoxProps = {
 };
 
 export function ContractBox(p: ContractBoxProps) {
-  // D-ONBOARDFIRST: antes do onboarding não há contrato; a caixa mostra só o onboarding.
-  return p.awaiting?.onboarding ? <OnboardingBox creatorId={p.creatorId} canManage={p.canManage} person={p.person} /> : <ContractDetails {...p} />;
+  // D-ONBOARDFIRST: contrato assinado e esperando o onboarding: a caixa mostra o botão do onboarding.
+  // Assinado e ainda travado: esperando o onboarding, ou o onboarding foi marcado e a ativação falhou (tentar de novo).
+  return p.awaiting?.signed ? <OnboardingBox creatorId={p.creatorId} canManage={p.canManage} person={p.person} retry={!p.awaiting.onboarding} /> : <ContractDetails {...p} />;
 }
 
 function ContractDetails(p: ContractBoxProps) {
@@ -119,28 +120,28 @@ function ContractDetails(p: ContractBoxProps) {
   );
 }
 
-/**
- * D-ONBOARDFIRST: aprovada esperando o onboarding com a equipe. "Onboarding feito" segue para o contrato (marca com
- * Autentique) ou ativa a parceria na hora (sem Autentique).
- */
-function OnboardingBox(p: { creatorId: string; canManage: boolean; person: { name: string; phone: string | null; brand: string } }) {
+/** D-ONBOARDFIRST: contrato assinado, esperando o onboarding com a equipe. "Onboarding feito" ativa a parceria na hora. */
+function OnboardingBox(p: { creatorId: string; canManage: boolean; retry: boolean; person: { name: string; phone: string | null; brand: string } }) {
   const [state, action, pending] = useActionState(onboardedAction, undefined);
   return (
     <section className={`${ui.inset} flex flex-col gap-2 text-sm`}>
       <p className="flex flex-wrap items-center gap-2">
         <Users className="size-4 text-stone-500" />
         <span className="font-medium">Onboarding</span>
-        <span className={badge.amber}>aguardando onboarding</span>
+        <span className={badge.amber}>{p.retry ? "contrato assinado · ativando" : "contrato assinado · aguardando onboarding"}</span>
       </p>
-      <p className={ui.hint}>Aprovada, com o cupom reservado. Cupom, plataforma e pedidos só liberam depois do onboarding com a equipe (e do contrato, quando a marca usa o Autentique).</p>
+      <p className={ui.hint}>
+        {p.retry
+          ? "Contrato assinado. A ativação (cupom na Shopify) não terminou: tente de novo."
+          : "Contrato assinado e cupom reservado. Depois do onboarding, \"Onboarding feito\" cria o cupom na Shopify, libera o produto de boas-vindas, abre a plataforma e manda a mensagem."}
+      </p>
       {p.canManage && !state?.ok && (
-        <form action={action} onSubmit={(e) => { if (!confirm(`Confirmar que ${p.person.name} já fez o onboarding?`)) e.preventDefault(); }}>
+        <form action={action} onSubmit={(e) => { if (!p.retry && !confirm(`Confirmar que ${p.person.name} já fez o onboarding? Isso cria o cupom, libera a plataforma e manda a mensagem.`)) e.preventDefault(); }}>
           <input type="hidden" name="creatorId" value={p.creatorId} />
-          <button className={`${ui.btnSm} self-start`} disabled={pending}>{pending ? "Marcando…" : "Onboarding feito"}</button>
+          <button className={`${ui.btnSm} self-start`} disabled={pending}>{pending ? "Marcando…" : p.retry ? "Tentar ativar de novo" : "Onboarding feito"}</button>
         </form>
       )}
       <Msg state={state} />
-      {p.canManage && !state?.ok && <UndoApproval creatorId={p.creatorId} person={p.person} />}
     </section>
   );
 }

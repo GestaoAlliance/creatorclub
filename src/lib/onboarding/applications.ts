@@ -8,7 +8,7 @@ import { isValidCpf } from "@/lib/terms/terms";
 import { validCouponDiscount } from "@/lib/coupons/create";
 import { defaultClientFactory, type ClientFactory } from "@/lib/shopify/jobs";
 import { hunterLinkIdFor } from "./hunters";
-import { cancelApplicationContracts } from "@/lib/autentique/applications";
+import { cancelApplicationContracts, enqueueCreatorContract } from "@/lib/autentique/applications";
 import type { Fetcher } from "@/lib/autentique/client";
 
 /**
@@ -356,7 +356,7 @@ export async function listApplications(prisma: PrismaClient, actor: Actor | null
       awaitingContract: m.creatorId
         ? (() => {
             const w = awaiting.get(m.creatorId);
-            // D-ONBOARDFIRST: `onboarding` = ainda esperando o onboarding com a equipe (o contrato não saiu).
+            // D-ONBOARDFIRST: `onboarding` = ainda esperando o onboarding com a equipe (depois do contrato).
             return w ? { signed: w.contractSigned === true, onboarding: w.awaitingOnboardingAt !== null } : null;
           })()
         : null,
@@ -449,7 +449,7 @@ export async function approveApplication(
       : null;
   if (input.contractTemplateId && !template) throw new ApplicationError("Versão de contrato inválida.");
   if (!template && (await prisma.contractTemplate.count({ where: { brandId: app.brandId } })) > 0) throw new ApplicationError("Escolha a versão do contrato que ela assinou.");
-  // Confere tudo antes de gravar (o cupom só é criado na Shopify depois do onboarding e do contrato).
+  // Confere tudo antes de gravar (o cupom só é criado na Shopify depois do contrato e do onboarding).
   if (await prisma.coupon.findUnique({ where: { brandId_code: { brandId: app.brandId, code: coupon.code } }, select: { id: true } }))
     throw new ApplicationError(`O cupom ${coupon.code} já existe nesta marca. Escolha outro.`);
   if (await prisma.creator.findFirst({ where: { brandId: app.brandId, pendingCouponCode: coupon.code }, select: { id: true } }))
@@ -464,7 +464,7 @@ export async function approveApplication(
   if (known?.creators.some((c) => c.brandId === app.brandId && c.id !== returning?.id)) throw new ApplicationError("Esta pessoa já é creator nesta marca.");
   // D-MULTIBRAND (2026-11-07, muda D-BRANDISOLATION): a gestora da marca aprova quem já é creator de outra marca; a conta
   // (dados da pessoa) é a mesma, mas vendas, saldo, cupom e contrato de cada marca continuam separados.
-  // D-ONBOARDFIRST (2026-12-22): aprovar não cria nada na loja; o cupom fica reservado até o onboarding e o contrato.
+  // D-ONBOARDFIRST (2026-12-22): aprovar não cria nada na loja; o cupom fica reservado até o contrato e o onboarding.
   const shopifyId: string | null = null;
 
   let created: { creatorId: string; accountId: string; couponCode: string; awaitingContract: boolean };
@@ -514,7 +514,7 @@ export async function approveApplication(
           contractTemplateId: template?.id ?? null,
           contractRequiredAt: null,
           // D-CONTRACTFLOW: o contrato vale da assinatura; até lá o portal fica travado e o cupom reservado.
-          // D-ONBOARDFIRST: antes do contrato, ela espera o onboarding com a equipe (todas as marcas).
+          // D-ONBOARDFIRST: depois do contrato, ela ainda espera o onboarding com a equipe (todas as marcas).
           contractSigned: false,
           contractStart: null,
           contractEnd: null,
@@ -540,8 +540,10 @@ export async function approveApplication(
       } else {
         creator = await tx.creator.create({ data: { ...fields, brandId: app.brandId, accountId: account.id, source: "hunter_form" }, select: { id: true } });
       }
-      // D-ONBOARDFIRST: nada sai agora. Depois do onboarding, a equipe marca "Onboarding feito": com o Autentique da
-      // marca, o contrato sai sozinho; sem ele, a parceria é ativada na hora (cupom, kit, portal e mensagem).
+      // D-ONBOARDFIRST (ordem do responsável): contrato → onboarding → plataforma. Com o Autentique da marca, o contrato
+      // sai sozinho (tarefa gravada junto); sem ele, a equipe marca "Contrato assinado". Assinado, a Gestão faz o
+      // onboarding e marca "Onboarding feito": aí a parceria é ativada (cupom, kit, portal e mensagem).
+      if (autentique) await enqueueCreatorContract(tx, app.brandId, creator.id, now);
       await tx.commissionPolicy.create({
         data: { brandId: app.brandId, creatorId: creator.id, rateBps: input.rateBps, validFrom: now, createdById: actor.userId, confirmedAt: now, confirmedById: actor.userId },
       });

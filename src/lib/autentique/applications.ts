@@ -95,7 +95,6 @@ export async function sendCreatorContract(
       categories: true,
       contractSigned: true,
       awaitingContractAt: true,
-      awaitingOnboardingAt: true,
       receivesAsIndividual: true,
       welcomeVideos: true,
       ugcVideoGoal: true,
@@ -112,7 +111,6 @@ export async function sendCreatorContract(
   if (actor && !can(actor.grants, "creators.edit", c.brandId)) throw new ContractSendError("Sem permissão.");
   if (!c.awaitingContractAt || c.contractSigned) throw new ContractSendError("Esta creator não está esperando contrato.");
   if (c.status === "DEACTIVATED") throw new ContractSendError("Creator desligada.");
-  if (c.awaitingOnboardingAt) throw new ContractSendError("Falta o onboarding: marque \"Onboarding feito\" e o contrato sai sozinho.");
   const open = await prisma.contractRequest.findFirst({ where: { creatorId, status: { in: ["SENT", "SIGNED"] } }, select: { id: true, brandId: true, status: true, externalId: true } });
   if (open && !actor) return null; // automático: já saiu
   if (open?.status === "SIGNED") throw new ContractSendError("Ela já assinou o contrato.");
@@ -421,7 +419,8 @@ export async function checkContracts(prisma: PrismaClient, brandId: string, deps
     }
   }
   // Ativação (cupom na Shopify, kit, portal e mensagem): tenta de novo a cada rodada se a Shopify falhar.
-  const due = await prisma.creator.findMany({ where: { brandId, awaitingContractAt: { not: null }, contractSigned: true, ...(deps.creatorId ? { id: deps.creatorId } : {}) }, select: { id: true } });
+  // D-ONBOARDFIRST: assinado, ainda espera o onboarding; a ativação sai no "Onboarding feito".
+  const due = await prisma.creator.findMany({ where: { brandId, awaitingContractAt: { not: null }, awaitingOnboardingAt: null, contractSigned: true, ...(deps.creatorId ? { id: deps.creatorId } : {}) }, select: { id: true } });
   for (const c of due) {
     try {
       await activateCreator(prisma, c.id, deps.clientFor ?? defaultClientFactory, deps.origin === undefined ? siteOrigin() : deps.origin, now);
@@ -511,8 +510,8 @@ export async function checkCreatorNow(prisma: PrismaClient, actor: Actor | null,
 export async function awaitingContract(prisma: PrismaClient, creatorId: string) {
   const c = await prisma.creator.findUnique({ where: { id: creatorId }, select: { awaitingContractAt: true, awaitingOnboardingAt: true, contractSigned: true } });
   if (!c?.awaitingContractAt) return null;
-  // D-ONBOARDFIRST: antes do onboarding não há contrato nenhum para mostrar.
-  if (c.awaitingOnboardingAt) return { onboarding: true, signed: false, status: null, signLink: null, email: null };
+  // D-ONBOARDFIRST: contrato assinado, esperando o onboarding com a equipe.
+  if (c.awaitingOnboardingAt && c.contractSigned) return { onboarding: true, signed: true, status: "SIGNED", signLink: null, email: null };
   const req = await prisma.contractRequest.findFirst({ where: { creatorId }, orderBy: { sentAt: "desc" }, select: { status: true, signLink: true, signerEmail: true } });
   return { onboarding: false, signed: c.contractSigned === true, status: req?.status ?? null, signLink: req?.status === "SENT" ? req.signLink : null, email: req?.signerEmail ?? null };
 }
@@ -537,29 +536,35 @@ export function autentiqueHandlers(prisma: PrismaClient) {
 }
 
 /**
- * D-ONBOARDFIRST (2026-12-22, pedido do responsável): a creator aprovada só segue depois do onboarding com a equipe.
- * "Onboarding feito" (Gestão da marca): com o Autentique da marca (trava do contrato ligada), o contrato sai sozinho e,
- * assinado, a parceria é ativada como antes; sem ele, a parceria é ativada na hora (contrato valendo de hoje, cupom na
- * Shopify, kit de boas-vindas, portal e mensagem). Fica no histórico com quem marcou.
+ * D-ONBOARDFIRST (2026-12-22, ordem do responsável: contrato → onboarding → plataforma). Com o contrato assinado (no
+ * Autentique ou marcado pela equipe), a Gestão faz o onboarding e marca "Onboarding feito": a parceria é ativada na hora
+ * (cupom na Shopify, kit de boas-vindas, portal e mensagem). Se a Shopify falhar, clicar de novo tenta a ativação outra
+ * vez (o onboarding já fica marcado). Fica no histórico com quem marcou.
  */
-export async function confirmOnboarding(prisma: PrismaClient, actor: Actor | null, creatorId: string, deps: Deps = {}): Promise<{ contract: boolean; activated: boolean; error?: string }> {
+export async function confirmOnboarding(prisma: PrismaClient, actor: Actor | null, creatorId: string, deps: Deps = {}): Promise<{ activated: boolean; error?: string }> {
   const now = deps.now ?? new Date();
-  const c = await prisma.creator.findUnique({ where: { id: creatorId }, select: { brandId: true, status: true, awaitingOnboardingAt: true, brand: { select: { contractLock: true } } } });
+  const c = await prisma.creator.findUnique({ where: { id: creatorId }, select: { brandId: true, status: true, awaitingContractAt: true, awaitingOnboardingAt: true, contractSigned: true } });
   if (!c || !actor || !can(actor.grants, "creators.edit", c.brandId)) throw new ContractSendError("Sem permissão.");
   if (c.status === "DEACTIVATED") throw new ContractSendError("Creator desligada.");
-  if (!c.awaitingOnboardingAt) throw new ContractSendError("O onboarding desta creator já foi marcado.");
-  const contract = c.brand.contractLock;
-  const done = await prisma.$transaction(async (tx) => {
-    const { count } = await tx.creator.updateMany({ where: { id: creatorId, awaitingOnboardingAt: { not: null } }, data: { awaitingOnboardingAt: null, onboardedAt: now, onboardedById: actor.userId } });
-    if (count === 0) return false; // outra pessoa marcou ao mesmo tempo
-    if (contract) await enqueueCreatorContract(tx, c.brandId, creatorId, now);
-    await tx.auditLog.create({ data: { brandId: c.brandId, actorType: "USER", actorId: actor.userId, action: "creator.onboarded", entity: "Creator", entityId: creatorId, after: { contract } } });
-    return true;
-  });
-  if (!done) throw new ContractSendError("O onboarding desta creator já foi marcado.");
-  if (contract) return { contract: true, activated: false };
-  const r = await confirmSignedOutside(prisma, actor, creatorId, { ...deps, now }, "onboarding feito (marca sem contrato pelo Autentique)");
-  return { contract: false, ...r };
+  // Já marcado e já ativa: nada a fazer. Marcado mas a ativação falhou (Shopify): tenta de novo abaixo.
+  if (!c.awaitingOnboardingAt && !c.awaitingContractAt) throw new ContractSendError("O onboarding desta creator já foi marcado.");
+  if (c.contractSigned !== true) throw new ContractSendError("Ela ainda não assinou o contrato: o onboarding vem depois da assinatura.");
+  if (c.awaitingOnboardingAt) {
+    const { count } = await prisma.$transaction(async (tx) => {
+      const r = await tx.creator.updateMany({ where: { id: creatorId, awaitingOnboardingAt: { not: null } }, data: { awaitingOnboardingAt: null, onboardedAt: now, onboardedById: actor.userId } });
+      if (r.count) await tx.auditLog.create({ data: { brandId: c.brandId, actorType: "USER", actorId: actor.userId, action: "creator.onboarded", entity: "Creator", entityId: creatorId } });
+      return r;
+    });
+    if (count === 0) throw new ContractSendError("O onboarding desta creator já foi marcado.");
+  }
+  try {
+    await activateCreator(prisma, creatorId, deps.clientFor ?? defaultClientFactory, deps.origin === undefined ? siteOrigin() : deps.origin, now);
+    return { activated: true };
+  } catch (error) {
+    const msg = error instanceof CouponCreateError ? `Cupom: ${error.message}` : String(error instanceof Error ? error.message : error);
+    await prisma.contractRequest.updateMany({ where: { creatorId, status: "SIGNED" }, data: { lastError: msg.slice(0, 300) } });
+    return { activated: false, error: msg.slice(0, 300) };
+  }
 }
 
 /**
@@ -617,7 +622,6 @@ export async function confirmSignedOutside(prisma: PrismaClient, actor: Actor | 
   const c = await prisma.creator.findUnique({ where: { id: creatorId }, select: { brandId: true, awaitingContractAt: true, awaitingOnboardingAt: true, contractSigned: true, contractTemplate: { select: { months: true } } } });
   if (!c || !actor || !can(actor.grants, "creators.edit", c.brandId)) throw new ContractSendError("Sem permissão.");
   if (!c.awaitingContractAt) throw new ContractSendError("Esta creator não está esperando contrato.");
-  if (c.awaitingOnboardingAt) throw new ContractSendError("Falta o onboarding: marque \"Onboarding feito\" primeiro.");
   if (!c.contractSigned) {
     const open = await prisma.contractRequest.findMany({ where: { creatorId, status: "SENT" }, select: { id: true, brandId: true, externalId: true } });
     if (open.length) {
@@ -639,6 +643,8 @@ export async function confirmSignedOutside(prisma: PrismaClient, actor: Actor | 
       prisma.auditLog.create({ data: { brandId: c.brandId, actorType: "USER", actorId: actor.userId, action: "contract.signed_outside", entity: "Creator", entityId: creatorId, after: { start, reason } } }),
     ]);
   }
+  // D-ONBOARDFIRST: assinado, a plataforma só libera no "Onboarding feito".
+  if (c.awaitingOnboardingAt) return { activated: false, onboarding: true };
   try {
     await activateCreator(prisma, creatorId, deps.clientFor ?? defaultClientFactory, deps.origin === undefined ? siteOrigin() : deps.origin, now);
     return { activated: true };
@@ -663,13 +669,14 @@ export async function setContractLock(prisma: PrismaClient, actor: Actor | null,
       prisma.auditLog.create({ data: { brandId, actorType: "USER", actorId: actor.userId, action: "brand.contract_lock", entity: "Brand", entityId: brandId, before: { contractLock: brand.contractLock }, after: { contractLock: on } } }),
     ]);
   }
-  const out = { released: 0, failed: [] as string[] };
+  const out = { released: 0, waitingOnboarding: 0, failed: [] as string[] };
   if (on) return out;
-  // D-ONBOARDFIRST: quem ainda espera o onboarding continua esperando (é liberada no "Onboarding feito").
-  const waiting = await prisma.creator.findMany({ where: { brandId, awaitingContractAt: { not: null }, awaitingOnboardingAt: null }, select: { id: true, account: { select: { name: true } } } });
+  const waiting = await prisma.creator.findMany({ where: { brandId, awaitingContractAt: { not: null } }, select: { id: true, account: { select: { name: true } } } });
   for (const c of waiting) {
     const r = await confirmSignedOutside(prisma, actor, c.id, deps, "trava do contrato desligada na marca");
     if (r.activated) out.released++;
+    // D-ONBOARDFIRST: contrato marcado; a plataforma libera no "Onboarding feito".
+    else if ("onboarding" in r && r.onboarding) out.waitingOnboarding++;
     else out.failed.push(c.account.name);
   }
   return out;

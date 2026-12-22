@@ -172,7 +172,7 @@ export async function checkContractAction(_prev: ContractState, form: FormData):
     const r = await checkCreatorNow(db(), await currentActor(), String(form.get("creatorId") ?? ""));
     revalidatePath("/admin/candidatas");
     if (r.activated) return { ok: "Contrato assinado: cupom criado, plataforma liberada e mensagem enviada." };
-    if (r.signed) return { ok: "Contrato assinado. Ativando a parceria (cupom na Shopify)…" };
+    if (r.signed) return { ok: "Contrato assinado. Agora é o onboarding: depois dele, clique em \"Onboarding feito\" para liberar a plataforma." };
     if (r.rejected) return { ok: "Ela recusou o contrato no Autentique." };
     if (r.errors) return { error: "Não deu para concluir agora; o sistema tenta de novo em 5 minutos." };
     return { ok: "Ainda não assinado." };
@@ -198,6 +198,7 @@ export async function signedOutsideAction(_prev: ContractState, form: FormData):
   try {
     const r = await confirmSignedOutside(db(), await currentActor(), String(form.get("creatorId") ?? ""));
     revalidatePath("/admin/candidatas");
+    if ("onboarding" in r && r.onboarding) return { ok: "Contrato marcado como assinado. Falta o onboarding: depois dele, clique em \"Onboarding feito\" para liberar a plataforma." };
     return r.activated ? { ok: "Contrato marcado como assinado: cupom criado, plataforma liberada e mensagem enviada." } : { error: `Contrato marcado como assinado, mas a ativação falhou (${r.error}). O sistema tenta de novo em 5 minutos.` };
   } catch (error) {
     if (error instanceof ContractSendError) return { error: error.message };
@@ -205,12 +206,11 @@ export async function signedOutsideAction(_prev: ContractState, form: FormData):
   }
 }
 
-/** D-ONBOARDFIRST: "Onboarding feito": com Autentique, o contrato sai sozinho; sem ele, a parceria é ativada na hora. */
+/** D-ONBOARDFIRST: "Onboarding feito" (depois do contrato assinado): ativa a parceria na hora. */
 export async function onboardedAction(_prev: ContractState, form: FormData): Promise<ContractState> {
   try {
     const r = await confirmOnboarding(db(), await currentActor(), String(form.get("creatorId") ?? ""));
     revalidatePath("/admin/candidatas");
-    if (r.contract) return { ok: "Onboarding marcado. O contrato sai sozinho pelo Autentique (e-mail e WhatsApp dela) em até 1 minuto." };
     return r.activated
       ? { ok: "Onboarding marcado: cupom criado, plataforma liberada e mensagem enviada." }
       : { error: `Onboarding marcado, mas a ativação falhou (${r.error}). O sistema tenta de novo em 5 minutos.` };
