@@ -95,6 +95,7 @@ export async function sendCreatorContract(
       categories: true,
       contractSigned: true,
       awaitingContractAt: true,
+      awaitingOnboardingAt: true,
       receivesAsIndividual: true,
       welcomeVideos: true,
       ugcVideoGoal: true,
@@ -111,6 +112,7 @@ export async function sendCreatorContract(
   if (actor && !can(actor.grants, "creators.edit", c.brandId)) throw new ContractSendError("Sem permissão.");
   if (!c.awaitingContractAt || c.contractSigned) throw new ContractSendError("Esta creator não está esperando contrato.");
   if (c.status === "DEACTIVATED") throw new ContractSendError("Creator desligada.");
+  if (c.awaitingOnboardingAt) throw new ContractSendError("Falta o onboarding: marque \"Onboarding feito\" e o contrato sai sozinho.");
   const open = await prisma.contractRequest.findFirst({ where: { creatorId, status: { in: ["SENT", "SIGNED"] } }, select: { id: true, brandId: true, status: true, externalId: true } });
   if (open && !actor) return null; // automático: já saiu
   if (open?.status === "SIGNED") throw new ContractSendError("Ela já assinou o contrato.");
@@ -507,10 +509,12 @@ export async function checkCreatorNow(prisma: PrismaClient, actor: Actor | null,
 
 /** Portal travado (D-CONTRACTFLOW): o que a creator aprovada vê até a parceria ficar ativa. */
 export async function awaitingContract(prisma: PrismaClient, creatorId: string) {
-  const c = await prisma.creator.findUnique({ where: { id: creatorId }, select: { awaitingContractAt: true, contractSigned: true } });
+  const c = await prisma.creator.findUnique({ where: { id: creatorId }, select: { awaitingContractAt: true, awaitingOnboardingAt: true, contractSigned: true } });
   if (!c?.awaitingContractAt) return null;
+  // D-ONBOARDFIRST: antes do onboarding não há contrato nenhum para mostrar.
+  if (c.awaitingOnboardingAt) return { onboarding: true, signed: false, status: null, signLink: null, email: null };
   const req = await prisma.contractRequest.findFirst({ where: { creatorId }, orderBy: { sentAt: "desc" }, select: { status: true, signLink: true, signerEmail: true } });
-  return { signed: c.contractSigned === true, status: req?.status ?? null, signLink: req?.status === "SENT" ? req.signLink : null, email: req?.signerEmail ?? null };
+  return { onboarding: false, signed: c.contractSigned === true, status: req?.status ?? null, signLink: req?.status === "SENT" ? req.signLink : null, email: req?.signerEmail ?? null };
 }
 
 /** Tarefas da fila do Autentique. */
@@ -530,6 +534,32 @@ export function autentiqueHandlers(prisma: PrismaClient) {
       await checkContracts(prisma, job.brandId);
     },
   };
+}
+
+/**
+ * D-ONBOARDFIRST (2026-12-22, pedido do responsável): a creator aprovada só segue depois do onboarding com a equipe.
+ * "Onboarding feito" (Gestão da marca): com o Autentique da marca (trava do contrato ligada), o contrato sai sozinho e,
+ * assinado, a parceria é ativada como antes; sem ele, a parceria é ativada na hora (contrato valendo de hoje, cupom na
+ * Shopify, kit de boas-vindas, portal e mensagem). Fica no histórico com quem marcou.
+ */
+export async function confirmOnboarding(prisma: PrismaClient, actor: Actor | null, creatorId: string, deps: Deps = {}): Promise<{ contract: boolean; activated: boolean; error?: string }> {
+  const now = deps.now ?? new Date();
+  const c = await prisma.creator.findUnique({ where: { id: creatorId }, select: { brandId: true, status: true, awaitingOnboardingAt: true, brand: { select: { contractLock: true } } } });
+  if (!c || !actor || !can(actor.grants, "creators.edit", c.brandId)) throw new ContractSendError("Sem permissão.");
+  if (c.status === "DEACTIVATED") throw new ContractSendError("Creator desligada.");
+  if (!c.awaitingOnboardingAt) throw new ContractSendError("O onboarding desta creator já foi marcado.");
+  const contract = c.brand.contractLock;
+  const done = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.creator.updateMany({ where: { id: creatorId, awaitingOnboardingAt: { not: null } }, data: { awaitingOnboardingAt: null, onboardedAt: now, onboardedById: actor.userId } });
+    if (count === 0) return false; // outra pessoa marcou ao mesmo tempo
+    if (contract) await enqueueCreatorContract(tx, c.brandId, creatorId, now);
+    await tx.auditLog.create({ data: { brandId: c.brandId, actorType: "USER", actorId: actor.userId, action: "creator.onboarded", entity: "Creator", entityId: creatorId, after: { contract } } });
+    return true;
+  });
+  if (!done) throw new ContractSendError("O onboarding desta creator já foi marcado.");
+  if (contract) return { contract: true, activated: false };
+  const r = await confirmSignedOutside(prisma, actor, creatorId, { ...deps, now }, "onboarding feito (marca sem contrato pelo Autentique)");
+  return { contract: false, ...r };
 }
 
 /**
@@ -569,7 +599,7 @@ export async function undoApproval(prisma: PrismaClient, actor: Actor | null, cr
     });
     await tx.creator.update({
       where: { id: creatorId },
-      data: { status: "DEACTIVATED", deactivatedAt: now, awaitingContractAt: null, pendingCouponCode: null, pendingDiscountBps: null },
+      data: { status: "DEACTIVATED", deactivatedAt: now, awaitingContractAt: null, awaitingOnboardingAt: null, pendingCouponCode: null, pendingDiscountBps: null },
     });
     await tx.auditLog.create({
       data: {
@@ -584,9 +614,10 @@ export async function undoApproval(prisma: PrismaClient, actor: Actor | null, cr
 
 export async function confirmSignedOutside(prisma: PrismaClient, actor: Actor | null, creatorId: string, deps: Deps = {}, reason = "assinado fora do Autentique") {
   const now = deps.now ?? new Date();
-  const c = await prisma.creator.findUnique({ where: { id: creatorId }, select: { brandId: true, awaitingContractAt: true, contractSigned: true, contractTemplate: { select: { months: true } } } });
+  const c = await prisma.creator.findUnique({ where: { id: creatorId }, select: { brandId: true, awaitingContractAt: true, awaitingOnboardingAt: true, contractSigned: true, contractTemplate: { select: { months: true } } } });
   if (!c || !actor || !can(actor.grants, "creators.edit", c.brandId)) throw new ContractSendError("Sem permissão.");
   if (!c.awaitingContractAt) throw new ContractSendError("Esta creator não está esperando contrato.");
+  if (c.awaitingOnboardingAt) throw new ContractSendError("Falta o onboarding: marque \"Onboarding feito\" primeiro.");
   if (!c.contractSigned) {
     const open = await prisma.contractRequest.findMany({ where: { creatorId, status: "SENT" }, select: { id: true, brandId: true, externalId: true } });
     if (open.length) {
@@ -634,7 +665,8 @@ export async function setContractLock(prisma: PrismaClient, actor: Actor | null,
   }
   const out = { released: 0, failed: [] as string[] };
   if (on) return out;
-  const waiting = await prisma.creator.findMany({ where: { brandId, awaitingContractAt: { not: null } }, select: { id: true, account: { select: { name: true } } } });
+  // D-ONBOARDFIRST: quem ainda espera o onboarding continua esperando (é liberada no "Onboarding feito").
+  const waiting = await prisma.creator.findMany({ where: { brandId, awaitingContractAt: { not: null }, awaitingOnboardingAt: null }, select: { id: true, account: { select: { name: true } } } });
   for (const c of waiting) {
     const r = await confirmSignedOutside(prisma, actor, c.id, deps, "trava do contrato desligada na marca");
     if (r.activated) out.released++;

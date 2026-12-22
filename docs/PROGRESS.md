@@ -324,6 +324,20 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-441 — 2026-12-22 — Portal só depois do onboarding com a equipe (D-ONBOARDFIRST; aguarda OK)
+
+- Pedido do responsável: a creator nova só recebe a plataforma depois do onboarding com a Fátima; todas as marcas; nem cupom
+  ativo antes; ordem onboarding → contrato → liberar.
+- Migração `20261228090000_onboarding_first`: `Creator.awaitingOnboardingAt`, `onboardedAt`, `onboardedById` e a trava
+  `Creator_onboarding_waits_contract`.
+- Aprovar (todas as marcas) só reserva o cupom e trava o portal: nada na Shopify, sem kit, sem contrato. Candidatas →
+  "Onboarding e assinatura" (antes "Esperando assinatura") mostra "aguardando onboarding" e o botão **Onboarding feito**
+  (`confirmOnboarding`): com Autentique, o contrato sai sozinho; sem ele, ativa na hora (cupom, kit, portal, mensagem).
+- Reenviar contrato e "Contrato assinado" recusam antes do onboarding; desligar a trava do contrato não libera quem espera o
+  onboarding; "Desistiu" desfaz como antes. Portal mostra "Sua parceria foi aprovada! … onboarding" (texto para a Vanessa ver).
+- Kit da Botanika: sem mudança de código (1 produto entre Hair, Tri e Tetra já é a regra; conferir a pausa e os produtos em Marcas).
+- Testes: typecheck, unitários, integração (432); diff do Prisma vazio. Quem já espera contrato hoje não muda.
+
 ### CP-440 — 2026-12-22 — Shoty no Creator Club, em preparação, com a tela Configurar (D-SHOTY, D-BRANDSETUP)
 
 - Pedido do Vitor: duplicar o Creator Club para a Shoty, separada das outras marcas, com tela guiada e sem inventar regra.

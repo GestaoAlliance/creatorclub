@@ -400,6 +400,11 @@ model Creator {
   categories              CreatorCategory[]
   /// D-CONTRACTFLOW: aprovada esperando o contrato do Autentique (portal travado; cupom e kit só depois da assinatura).
   awaitingContractAt      DateTime?
+  /// D-ONBOARDFIRST: aprovada esperando o onboarding com a equipe (antes do contrato; portal travado, cupom reservado).
+  awaitingOnboardingAt    DateTime?
+  /// D-ONBOARDFIRST: quando e quem marcou "Onboarding feito" (o contrato sai depois disso).
+  onboardedAt             DateTime?
+  onboardedById           String?
   /// D-SIGNLOCK: acesso ao portal bloqueado até a própria creator assinar um contrato (libera sozinho na assinatura).
   contractLockAt          DateTime?
   contractLockById        String?

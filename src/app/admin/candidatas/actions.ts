@@ -13,7 +13,7 @@ import { headers } from "next/headers";
 import { publicOrigin } from "@/lib/site";
 import { configuredSender } from "@/lib/email/sender";
 import { emailCreatorInvite } from "@/lib/team/invite-email";
-import { checkCreatorNow, confirmSignedOutside, undoApproval, ContractSendError, sendCreatorContract } from "@/lib/autentique/applications";
+import { checkCreatorNow, confirmOnboarding, confirmSignedOutside, undoApproval, ContractSendError, sendCreatorContract } from "@/lib/autentique/applications";
 
 export type ApproveState =
   | {
@@ -199,6 +199,21 @@ export async function signedOutsideAction(_prev: ContractState, form: FormData):
     const r = await confirmSignedOutside(db(), await currentActor(), String(form.get("creatorId") ?? ""));
     revalidatePath("/admin/candidatas");
     return r.activated ? { ok: "Contrato marcado como assinado: cupom criado, plataforma liberada e mensagem enviada." } : { error: `Contrato marcado como assinado, mas a ativação falhou (${r.error}). O sistema tenta de novo em 5 minutos.` };
+  } catch (error) {
+    if (error instanceof ContractSendError) return { error: error.message };
+    throw error;
+  }
+}
+
+/** D-ONBOARDFIRST: "Onboarding feito": com Autentique, o contrato sai sozinho; sem ele, a parceria é ativada na hora. */
+export async function onboardedAction(_prev: ContractState, form: FormData): Promise<ContractState> {
+  try {
+    const r = await confirmOnboarding(db(), await currentActor(), String(form.get("creatorId") ?? ""));
+    revalidatePath("/admin/candidatas");
+    if (r.contract) return { ok: "Onboarding marcado. O contrato sai sozinho pelo Autentique (e-mail e WhatsApp dela) em até 1 minuto." };
+    return r.activated
+      ? { ok: "Onboarding marcado: cupom criado, plataforma liberada e mensagem enviada." }
+      : { error: `Onboarding marcado, mas a ativação falhou (${r.error}). O sistema tenta de novo em 5 minutos.` };
   } catch (error) {
     if (error instanceof ContractSendError) return { error: error.message };
     throw error;

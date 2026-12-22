@@ -69,7 +69,13 @@ export function candidateRow(a: Row, status: ApplicationFilter, templates: reado
     canDecide: status === "NEW" && a.canDecide,
     brandName: a.brandName,
     // D-AUTENTIQUE2: selo do contrato e aprovar só depois de assinado (marcas com Autentique).
-    contract: a.awaitingContract ? (a.awaitingContract.signed ? { label: "assinado: ativando", tone: "amber" } : contractBadge(a.contract, a.contractError)) : null,
+    contract: a.awaitingContract
+      ? a.awaitingContract.onboarding
+        ? { label: "aguardando onboarding", tone: "amber" }
+        : a.awaitingContract.signed
+          ? { label: "assinado: ativando", tone: "amber" }
+          : contractBadge(a.contract, a.contractError)
+      : null,
     approvable: true,
     inSetup: a.inSetup,
     creatorId: status === "APPROVED" || status === "WAITING" ? a.creatorId : null,
