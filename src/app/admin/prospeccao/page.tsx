@@ -75,9 +75,11 @@ export default async function ProspeccaoPage({ searchParams }: { searchParams: P
           <AddProspectsForm brandId={brand.id} today={dayKey(new Date())} />
         </Card>
         <Card title="Mensagens prontas">
+          {msgs.inSetup ? <p className={ui.muted}>A proposta pronta aparece quando a comissão e o desconto da {brand.name} forem definidos em Configurar.</p> : <>
           <MessageBox title="1. Mensagem inicial" text={fillProspectMessage(msgs.first, msgs.vars)} />
           <MessageBox title="2. Proposta (se ela responder que sim)" text={fillProspectMessage(msgs.proposal, msgs.vars)} />
-          {msgs.canEdit && (
+          </>}
+          {msgs.canEdit && !msgs.inSetup && (
             <details>
               <summary className="cursor-pointer text-sm text-stone-500">Editar as mensagens da {brand.name}</summary>
               <div className="mt-3"><MessagesForm brandId={brand.id} first={msgs.first} proposal={msgs.proposal} /></div>

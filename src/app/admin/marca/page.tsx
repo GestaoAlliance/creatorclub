@@ -1,6 +1,7 @@
 import { dayKey } from "@/domain";
 import { redirect } from "next/navigation";
 import { DashboardView } from "@/components/staff/dashboard-view";
+import { SetupBanner } from "@/components/staff/setup-banner";
 import { StaffHomeView } from "@/components/staff/home-view";
 import { can } from "@/lib/auth/permissions";
 import { currentActor } from "@/lib/auth/current";
@@ -25,7 +26,8 @@ export default async function BrandHomePage({ searchParams }: { searchParams: Pr
   if (onlyTikTok(actor.grants)) redirect("/admin/tiktok");
   const { brand } = await staffContext(actor);
   const h = await staffHome(db(), scopedActor(actor, brand?.id));
-  if (!brand || !can(actor.grants, "money.view", brand.id)) return <StaffHomeView h={h} />;
+  const banner = brand?.inSetup && can(actor.grants, "creators.edit", brand.id) ? <SetupBanner brandName={brand.name} /> : null;
+  if (!brand || !can(actor.grants, "money.view", brand.id)) return <>{banner}<StaffHomeView h={h} /></>;
   const sp = await searchParams;
   const tz = (await db().brand.findUniqueOrThrow({ where: { id: brand.id }, select: { timezone: true } })).timezone;
   const category = CATEGORIES.find((c) => c === sp.tipo) ?? "";
@@ -36,5 +38,5 @@ export default async function BrandHomePage({ searchParams }: { searchParams: Pr
     role === "gestao" ? staffDashboard(db(), brand.id, period, category) : Promise.resolve(null),
     role === "pagamento" && can(actor.grants, "withdrawals.view", brand.id) ? cashflow(db(), brand.id) : Promise.resolve(null),
   ]);
-  return <DashboardView d={d} h={h} category={category} brandName={brand.name} cash={cash} role={role} periodKey={period.key ?? ""} today={dayKey(new Date(), tz)} />;
+  return <>{banner}<DashboardView d={d} h={h} category={category} brandName={brand.name} cash={cash} role={role} periodKey={period.key ?? ""} today={dayKey(new Date(), tz)} /></>;
 }

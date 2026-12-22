@@ -6,6 +6,7 @@
 export const AUDIT_LABEL: Record<string, string> = {
   "brand.create": "Criou a marca",
   "brand.update": "Editou os dados da marca",
+  "brand.setup": "Definiu uma regra na tela Configurar",
   "brand.kit_options": "Mudou os produtos do kit",
   "brand.welcome_products": "Mudou o envio inicial",
   "brand.contract_lock": "Ligou ou desligou a trava do contrato",

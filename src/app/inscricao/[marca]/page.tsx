@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ThemeToggle } from "@/components/portal/theme-toggle";
 import { normalizeCampaignTag, normalizeHunterCode } from "@/domain";
 import Link from "next/link";
@@ -15,6 +15,9 @@ export const dynamic = "force-dynamic";
 // cor dela (D-BRANDCOLOR) e o formulário. O link do hunter (/i/[codigo]) traz ?h=código; ?origem= marca a campanha.
 export default async function BrandSignupPage({ params, searchParams }: { params: Promise<{ marca: string }>; searchParams: Promise<{ h?: string; origem?: string }> }) {
   const [{ marca }, { h, origem }] = await Promise.all([params, searchParams]);
+  // D-SHOTY: marca com porta de entrada própria (página da bio): um formulário só.
+  const own = await db().brand.findUnique({ where: { slug: marca.toLowerCase() }, select: { intakeUrl: true, archivedAt: true } });
+  if (own?.intakeUrl && !own.archivedAt) redirect(own.intakeUrl);
   const brand = (await signupBrands()).find((b) => b.slug === marca.toLowerCase());
   if (!brand) notFound();
   const code = normalizeHunterCode(typeof h === "string" ? h : "") || null;

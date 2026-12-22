@@ -5,7 +5,7 @@ import { badge, ui } from "@/components/ui/styles";
 import type { ApplicationFilter, listApplications } from "@/lib/onboarding/applications";
 import { PAYOUT_PF, PAYOUT_PJ, welcomeChoice } from "@/domain";
 import { ContractBox } from "./contract";
-import { DecisionForms, ReopenButton, type TemplateOption } from "./forms";
+import { DecisionForms, InSetup, ReopenButton, type TemplateOption } from "./forms";
 
 type Row = Awaited<ReturnType<typeof listApplications>>["rows"][number];
 
@@ -91,7 +91,7 @@ export function ApplicationCard({ a, status, templates }: { a: Row; status: Appl
       )}
       {status === "NEW" && a.canDecide && (
         <div className="flex flex-col gap-3 border-t border-stone-200/70 pt-4 dark:border-white/10">
-          <DecisionForms
+          {a.inSetup ? <InSetup applicationId={a.id} name={a.fullName} phone={a.phone} brand={a.brandName} /> : <DecisionForms
             hasLogin={a.hasLogin} applicationId={a.id} name={a.fullName} phone={a.phone} brand={a.brandName} email={a.email} coupon={a.couponProposal} category={a.categoryProposal}
             templates={templates} ratePct={a.defaultRateBps / 100} discountPct={a.defaultDiscountBps / 100} hasCnpj={Boolean(a.cnpj)}
             choices={{
@@ -100,7 +100,7 @@ export function ApplicationCard({ a, status, templates }: { a: Row; status: Appl
               welcome: welcomeChoice(a.welcomeAnswer),
               kit: a.kit,
             }}
-          />
+          />}
         </div>
       )}
       {(status === "APPROVED" || status === "WAITING") && a.creatorId && <Link prefetch={false} href={`/admin/creators/${a.creatorId}`} className={`${ui.link} text-sm`}>Abrir a ficha</Link>}

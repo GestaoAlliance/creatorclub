@@ -243,6 +243,7 @@ export async function brandList(prisma: PrismaClient, actor: Actor | null) {
       contractSignerName: true,
       contractSignerEmail: true,
       contractLock: true,
+      setupPending: true,
       productRequestsPausedAt: true,
       welcomeOneIds: true,
       welcomeTwoIds: true,

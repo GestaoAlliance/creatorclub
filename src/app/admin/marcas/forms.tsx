@@ -18,6 +18,8 @@ type Values = {
   nfServiceDescription: string;
   nfInstructions: string;
   whatsappInstance: string;
+  /** D-BRANDSETUP: marca em preparação define comissão e desconto em Configurar. */
+  inSetup?: boolean;
   defaultRate: string;
   defaultDiscount: string;
   approvalSuggestion?: string;
@@ -85,6 +87,7 @@ export function BrandForm({ initial, create = false, products = [], section }: {
       <div className="flex flex-col gap-3">
         <p hidden={hide("padroes")} className={ui.hint}>Comissão e desconto vêm preenchidos na aprovação de cada candidata (a Ana pode mudar). Quem já é creator mantém a comissão e o desconto dela.</p>
         <div className="grid gap-3 sm:grid-cols-2">
+          {initial.inSetup ? <p hidden={hide("padroes")} className="text-sm sm:col-span-2">Comissão e desconto desta marca ainda não valem: defina em Configurar.</p> : <>
           <label hidden={hide("padroes")} className={ui.label}>
             Comissão padrão (%)
             <input name="defaultRate" defaultValue={initial.defaultRate} inputMode="decimal" required className={ui.input} />
@@ -93,6 +96,7 @@ export function BrandForm({ initial, create = false, products = [], section }: {
             Desconto do cupom padrão (%)
             <input name="defaultDiscount" defaultValue={initial.defaultDiscount} inputMode="decimal" required className={ui.input} />
           </label>
+          </>}
           {/* M5.1 (D-SHOPBALANCE): desconto na loja com o saldo (0 = preço da loja). */}
           {!create && (
             <label hidden={hide("padroes")} className={ui.label}>

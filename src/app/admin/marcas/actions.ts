@@ -24,8 +24,9 @@ const input = (form: FormData) => ({
   nfServiceDescription: String(form.get("nfServiceDescription") ?? ""),
   nfInstructions: String(form.get("nfInstructions") ?? ""),
   whatsappInstance: String(form.get("whatsappInstance") ?? ""),
-  defaultRate: String(form.get("defaultRate") ?? ""),
-  defaultDiscount: String(form.get("defaultDiscount") ?? ""),
+  // D-BRANDSETUP: na marca em preparação os dois não vêm no formulário (são definidos em Configurar) e ficam como estão.
+  ...(form.has("defaultRate") ? { defaultRate: String(form.get("defaultRate")) } : {}),
+  ...(form.has("defaultDiscount") ? { defaultDiscount: String(form.get("defaultDiscount")) } : {}),
   ...(form.has("approvalSuggestion") ? { approvalSuggestion: String(form.get("approvalSuggestion") ?? "") } : {}),
   ...(form.has("shopDiscount") ? { shopDiscount: String(form.get("shopDiscount") ?? "") } : {}),
   ...(form.has("contractSignerEmail") ? { contractSigner: { name: String(form.get("contractSignerName") ?? ""), email: String(form.get("contractSignerEmail") ?? "") } } : {}),

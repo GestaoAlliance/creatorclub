@@ -21,7 +21,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       alliance={hasAlliancePanel(actor.grants, ctx.brands.length)}
       search={(() => { const b = brandsWith(actor.grants, "creators.view"); return b === "ALL" || b.length > 0; })()}
       // As abas globais (Marcas, Equipe, Contratos…) usam o acesso inteiro; o resto, o recortado para a marca do topo.
-      brandItems={staffNav(ctx.brand ? scopeGrants(actor.grants, ctx.brand.id) : actor.grants, actor.grants)}
+      brandItems={staffNav(ctx.brand ? scopeGrants(actor.grants, ctx.brand.id) : actor.grants, actor.grants, ctx.brand?.guided)}
       allianceItems={allianceNav(actor.grants)}
     >
       {children}

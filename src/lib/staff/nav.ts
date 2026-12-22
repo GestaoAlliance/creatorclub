@@ -6,7 +6,7 @@ import { brandsWith, type Grant, type Permission } from "@/lib/auth/permissions"
  * trabalho, mostradas como abas no topo da página. Regra pura (testada). Cada página continua conferindo o acesso.
  */
 /** `about`: frase curta mostrada embaixo das abas quando esta está aberta (pedido do responsável, 2026-11-23). */
-type Tab = { href: string; label: string; about?: string; needs: Permission; orNeeds?: Permission; global?: boolean; orAnyBrand?: boolean };
+type Tab = { href: string; label: string; about?: string; needs: Permission; orNeeds?: Permission; global?: boolean; orAnyBrand?: boolean; /** Só na marca com a tela Configurar (D-BRANDSETUP). */ guided?: boolean };
 type Group = { label: string; icon: NavItem["icon"]; tabs: Tab[] };
 
 const GROUPS: Group[] = [
@@ -62,6 +62,7 @@ const GROUPS: Group[] = [
     label: "Configurações",
     icon: "settings",
     tabs: [
+      { href: "/configurar", label: "Configurar", about: "O que falta para a marca começar, etapa por etapa.", needs: "creators.edit", guided: true },
       { href: "/marcas", label: "Marcas", about: "Configuração de cada marca: empresa, calendário de pagamentos, comissão, produtos e avisos.", needs: "staff.manage", global: true },
       // D-TEAMROLES: o papel Equipe também abre (só as funções das marcas dele).
       { href: "/equipe", label: "Equipe", about: "Quem da equipe tem acesso e o que cada pessoa pode fazer; convidar alguém novo.", needs: "staff.manage", orNeeds: "staff.roles", global: true, orAnyBrand: true },
@@ -92,9 +93,9 @@ function allowedTab(grants: readonly Grant[], t: Tab, globalGrants: readonly Gra
 }
 
 /** Menu dentro de uma marca (A1, D-ALLIANCE): o Início da marca e os grupos que o papel pode usar, com as abas. */
-export function staffNav(grants: readonly Grant[], globalGrants: readonly Grant[] = grants): NavItem[] {
+export function staffNav(grants: readonly Grant[], globalGrants: readonly Grant[] = grants, guided = false): NavItem[] {
   const groups = GROUPS.flatMap((g): NavItem[] => {
-    const tabs = g.tabs.filter((t) => allowedTab(grants, t, globalGrants)).map(({ href, label, about }) => ({ href, label, ...(about ? { about } : {}) }));
+    const tabs = g.tabs.filter((t) => (!t.guided || guided) && allowedTab(grants, t, globalGrants)).map(({ href, label, about }) => ({ href, label, ...(about ? { about } : {}) }));
     // U6: a hunter (sem a aba Hunters) vê o item com o nome da única aba dela, "Prospecção".
     const label = (g.icon === "hunter" || g.icon === "creators") && tabs.length === 1 ? tabs[0]!.label : g.label;
     return tabs.length ? [{ href: tabs[0]!.href, label, icon: g.icon, tabs }] : [];

@@ -324,6 +324,17 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-440 — 2026-12-22 — Shoty no Creator Club, em preparação, com a tela Configurar (D-SHOTY, D-BRANDSETUP)
+
+- Pedido do Vitor: duplicar o Creator Club para a Shoty, separada das outras marcas, com tela guiada e sem inventar regra.
+- Migração `20261227090000_shoty_brand`: cria a marca, 8 campos em `Brand` e a trava que recusa creator em marca com pendência.
+- Tela nova Configurações › Configurar (só na marca em preparação): 11 etapas com o que falta, quem resolve e como fazer;
+  faixa de seguidores, comissão, desconto, produto, pagamento, contrato e liberação são decididos ali (`src/lib/brands/setup.ts`).
+- Aviso "em preparação" no Início e em Candidatas; aprovar escondido e bloqueado; recusar e cadastrar candidata continuam.
+- `/inscricao/shoty` leva para a página da bio. Proposta da Prospecção e campos de comissão em Marcas esperam a decisão.
+- Testes: typecheck, unitários (`test/brand-setup.test.ts`), integração (`test/integration/brand-setup.test.ts`); diff do Prisma vazio.
+- Depois do merge: dar função à Fátima na Shoty (Equipe) e seguir a tela Configurar. Nenhuma creator, cupom, pagamento ou aviso é criado.
+
 ### CP-439 — 2026-12-17 — Primeira taxa de comissão na ficha (D-FIRSTRATE; aguarda OK)
 
 - Caso da Fátima: Géssica Ribeiro dos Santos (Botanika) ativa, sem taxa e sem cupom; o campo de comissão ficava travado e

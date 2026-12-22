@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import type { ApplicationFilters } from "@/domain";
+import { SetupBanner } from "@/components/staff/setup-banner";
 import { brandsWith, can } from "@/lib/auth/permissions";
 import { currentActor } from "@/lib/auth/current";
 import { scopedActor, staffContext } from "@/lib/staff/context";
@@ -44,5 +45,6 @@ export default async function CandidatasPage({ searchParams }: { searchParams: P
     : null;
   // D-CANDBOARD: ritmo da equipe e quem espera assinar (indicadores da marca do topo).
   const pace = brand ? await applicationsPace(db(), brand.id) : null;
-  return <CandidatasView status={status} sp={sp} filters={filters} data={data} canCreate={canCreate} lock={lock} pace={pace} brandName={brand?.name ?? "Todas as marcas"} />;
+  const view = <CandidatasView status={status} sp={sp} filters={filters} data={data} canCreate={canCreate} lock={lock} pace={pace} brandName={brand?.name ?? "Todas as marcas"} />;
+  return brand?.inSetup && canCreate ? <><SetupBanner brandName={brand.name} />{view}</> : view;
 }

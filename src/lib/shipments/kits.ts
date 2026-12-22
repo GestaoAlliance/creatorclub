@@ -280,7 +280,7 @@ export type KitProgress =
 
 export async function kitProgress(prisma: PrismaClient, ctx: PortalContext, now = new Date()): Promise<KitProgress | null> {
   const [brand, c] = await Promise.all([
-    prisma.brand.findUniqueOrThrow({ where: { id: ctx.brand.id }, select: { timezone: true, monthlyKitFrom: true, productRequestsPausedAt: true } }),
+    prisma.brand.findUniqueOrThrow({ where: { id: ctx.brand.id }, select: { timezone: true, monthlyKitFrom: true, productRequestsPausedAt: true, goalKits: true } }),
     prisma.creator.findUniqueOrThrow({ where: { id: ctx.creatorId }, select: { status: true, contractStart: true, activatedAt: true, goalStartAt: true, awaitingContractAt: true } }),
   ]);
   // D-PRODUCTPAUSE: com a pausa, nenhum kit é concedido; não mostra quanto falta.
@@ -292,7 +292,7 @@ export async function kitProgress(prisma: PrismaClient, ctx: PortalContext, now 
     const trial = entry !== null && isTierTrialMonth(entry, month);
     return { kind: "TIER", month, salesCents, total: tierProducts(salesCents, trial, ctx.brand.slug), next: nextTier(salesCents, trial, ctx.brand.slug), trial };
   }
-  if (!c.goalStartAt) return null;
+  if (!c.goalStartAt || !brand.goalKits) return null;
   const today = dayKey(now, brand.timezone);
   const w = goalWindowsUntil(c.goalStartAt.toISOString().slice(0, 10), today).at(-1);
   if (!w) return null;
