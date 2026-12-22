@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
-import { addMonthsToDay, contractEndDay, applicationPriority, assertBps, notices, WELCOME_PRODUCTS, WELCOME_VIDEO_PRODUCTS, WELCOME_VIDEOS, welcomePreset, birthdayLabel, dayKey, parseBirthDate, filterApplications, findDuplicates, normalizeCouponCode, parseFollowers, selfApplicationMatch, usableHandle, validateNewCouponCode, wantedBrands, type ApplicationFilters, type DupSource } from "@/domain";
+import { setupBlockMessage, addMonthsToDay, contractEndDay, applicationPriority, assertBps, notices, WELCOME_PRODUCTS, WELCOME_VIDEO_PRODUCTS, WELCOME_VIDEOS, welcomePreset, birthdayLabel, dayKey, parseBirthDate, filterApplications, findDuplicates, normalizeCouponCode, parseFollowers, selfApplicationMatch, usableHandle, validateNewCouponCode, wantedBrands, type ApplicationFilters, type DupSource } from "@/domain";
 import type { Actor } from "@/lib/auth/actor";
 import { brandsWith, can } from "@/lib/auth/permissions";
 import { normalizeEmail } from "@/lib/auth/rules";
@@ -220,7 +220,7 @@ export async function listApplications(prisma: PrismaClient, actor: Actor | null
     where,
     orderBy: status === "NEW" ? { submittedAt: "asc" } : { decidedAt: "desc" },
     take: 1000,
-    include: { brand: { select: { name: true, slug: true, defaultCommissionBps: true, defaultDiscountBps: true } }, hunterLink: { select: { code: true, user: { select: { name: true } } } } },
+    include: { brand: { select: { name: true, slug: true, defaultCommissionBps: true, defaultDiscountBps: true, setupPending: true } }, hunterLink: { select: { code: true, user: { select: { name: true } } } } },
   });
   const [counts, waitingCount] = await Promise.all([
     prisma.creatorApplication.groupBy({ by: ["status"], where: scope, _count: true }),
@@ -254,6 +254,8 @@ export async function listApplications(prisma: PrismaClient, actor: Actor | null
         /** Padrão da marca para a aprovação (VermeFree 10%, Botanika 15%). */
         defaultRateBps: r.brand.defaultCommissionBps,
         defaultDiscountBps: r.brand.defaultDiscountBps,
+        /** D-BRANDSETUP: marca em preparação não aprova (a tela explica o que falta). */
+        inSetup: r.brand.setupPending.length > 0,
         status: r.status,
         submittedAt: r.submittedAt,
         decidedAt: r.decidedAt,
@@ -393,11 +395,14 @@ export async function approveApplication(
   clientFor: ClientFactory = defaultClientFactory,
   now = new Date(),
 ): Promise<{ creatorId: string; accountId: string; couponCode: string; awaitingContract: boolean }> {
-  const app = await prisma.creatorApplication.findUnique({ where: { id: input.applicationId }, include: { brand: { select: { slug: true, contractLock: true, welcomeOneIds: true, welcomeTwoIds: true, welcomeTwoOffered: true } } } });
+  const app = await prisma.creatorApplication.findUnique({ where: { id: input.applicationId }, include: { brand: { select: { name: true, setupPending: true, creatorKinds: true, slug: true, contractLock: true, welcomeOneIds: true, welcomeTwoIds: true, welcomeTwoOffered: true } } } });
   if (!app) throw new ApplicationError("Candidata não encontrada.");
   if (!actor || !can(actor.grants, "creators.edit", app.brandId)) throw new ApplicationError("Sem permissão.");
   if (app.status !== "NEW") throw new ApplicationError("Esta candidata já foi decidida.");
   const { brand } = app;
+  // D-BRANDSETUP: nada é aprovado enquanto a marca tiver regra sem definir (o banco também recusa).
+  if (brand.setupPending.length > 0) throw new ApplicationError(setupBlockMessage(brand.name, brand.setupPending));
+  if (brand.creatorKinds.length > 0 && !brand.creatorKinds.includes(input.category)) throw new ApplicationError(`A ${brand.name} ainda não trabalha com este tipo de creator.`);
   if (input.welcomeWithVideos && welcomeWithoutKit(brand)) throw new ApplicationError("Esta marca não oferece mais o envio de 2 produtos: aprove com 1 produto.");
   // D-CONTRACTFLOW: na marca com Autentique, aprovar não cria o cupom nem o kit: a creator espera o contrato, que sai
   // sozinho; o cupom fica reservado e é criado na Shopify depois da assinatura.
@@ -607,7 +612,7 @@ export const KIND_ANSWER: Record<Category, string> = { INFLUENCER: "Influencer",
  */
 export async function createStaffApplication(prisma: PrismaClient, actor: Actor | null, brandId: string, input: StaffApplicationInput, now = new Date()) {
   if (!actor || !can(actor.grants, "creators.edit", brandId)) throw new ApplicationError("Sem permissão.");
-  const brand = await prisma.brand.findUnique({ where: { id: brandId }, select: { archivedAt: true } });
+  const brand = await prisma.brand.findUnique({ where: { id: brandId }, select: { archivedAt: true, name: true, creatorKinds: true } });
   if (!brand || brand.archivedAt) throw new ApplicationError("Marca não encontrada.");
   const clean = (v: string, max = 200) => v.replace(/\s+/g, " ").trim().slice(0, max) || null;
   const fullName = clean(input.fullName, 120);
@@ -617,6 +622,7 @@ export async function createStaffApplication(prisma: PrismaClient, actor: Actor 
   const email = clean(input.email) ? normalizeEmail(input.email) : null;
   if (clean(input.email) && !email) throw new ApplicationError("E-mail inválido.");
   if (!(input.category in KIND_ANSWER)) throw new ApplicationError("Escolha o tipo.");
+  if (brand.creatorKinds.length > 0 && !brand.creatorKinds.includes(input.category)) throw new ApplicationError(`A ${brand.name} ainda não trabalha com este tipo de creator.`);
   const birth = parseBirthDate(input.birthDate, dayKey(now, "America/Sao_Paulo"));
   if (!birth.ok) throw new ApplicationError(birth.error);
   const fields = {

@@ -15,7 +15,7 @@ export type EmailMessage = EmailContent & { to: string; idempotencyKey?: string;
 export type EmailSender = (message: EmailMessage) => Promise<{ id: string }>;
 
 /** Caixa de cada marca (slug → nome antes do @). */
-const MAILBOX: Record<string, string> = { botanika: "botanika", vermefree: "vermefree", "revita-derma": "revita" };
+const MAILBOX: Record<string, string> = { botanika: "botanika", vermefree: "vermefree", "revita-derma": "revita", shoty: "shoty" };
 const DEFAULT_MAILBOX = "botanika";
 
 /** Remetente do e-mail: a caixa da marca, ou a padrão. */

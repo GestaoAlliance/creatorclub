@@ -4,6 +4,7 @@ import { Card, PageHeader } from "@/components/ui/page";
 import { ui } from "@/components/ui/styles";
 import { can } from "@/lib/auth/permissions";
 import { currentActor } from "@/lib/auth/current";
+import { db } from "@/lib/db";
 import { staffContext } from "@/lib/staff/context";
 import { NewApplicationForm } from "./form";
 
@@ -15,6 +16,7 @@ export default async function NovaCandidataPage() {
   if (!actor) redirect("/entrar?next=/admin/candidatas/nova");
   const { brand } = await staffContext(actor);
   if (!brand || !can(actor.grants, "creators.edit", brand.id)) redirect("/admin/candidatas");
+  const { creatorKinds } = await db().brand.findUniqueOrThrow({ where: { id: brand.id }, select: { creatorKinds: true } });
   return (
     <>
       <PageHeader title="Nova candidata" actions={<Link href="/admin/candidatas" className={ui.ghostSm}>Voltar</Link>}>
@@ -22,7 +24,7 @@ export default async function NovaCandidataPage() {
         (cupom, contrato e acesso ao portal).
       </PageHeader>
       <Card>
-        <NewApplicationForm />
+        <NewApplicationForm kinds={creatorKinds} />
       </Card>
     </>
   );

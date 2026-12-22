@@ -32,6 +32,7 @@ export * from "./weekly";
 export * from "./birthday";
 export * from "./profile";
 export * from "./brand-assets";
+export * from "./brand-setup";
 export * from "./campaign";
 export * from "./posts";
 export * from "./prospect";

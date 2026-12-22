@@ -73,8 +73,10 @@ export async function submitSignup(
   now = new Date(),
   cnpjLookup: CnpjLookup = lookupCnpj,
 ): Promise<SignupOutcome> {
-  const brand = await prisma.brand.findUnique({ where: { slug: input.brandSlug.toLowerCase() }, select: { id: true, slug: true, name: true, archivedAt: true, welcomeOneIds: true, welcomeTwoIds: true } });
+  const brand = await prisma.brand.findUnique({ where: { slug: input.brandSlug.toLowerCase() }, select: { id: true, slug: true, name: true, archivedAt: true, intakeUrl: true, setupPending: true, welcomeOneIds: true, welcomeTwoIds: true } });
   if (!brand || brand.archivedAt) throw new ApplicationError("Marca não encontrada.");
+  // D-SHOTY: marca com porta de entrada própria (bio) ou em preparação não recebe cadastro por aqui.
+  if (brand.intakeUrl || brand.setupPending.length > 0) throw new ApplicationError(`O cadastro da ${brand.name} não é feito por aqui.`);
   // Campo invisível preenchido: robô. Responde como se tivesse dado certo e não grava nada.
   if (input.honeypot.trim()) return { ok: true, email: null };
 

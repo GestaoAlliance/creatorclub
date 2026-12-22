@@ -51,7 +51,7 @@ const periodArgs = {
   de: { type: "string", description: "Início AAAA-MM-DD (com 'ate', substitui o período)." },
   ate: { type: "string", description: "Fim AAAA-MM-DD." },
 } as const;
-const marcaArg = { marca: { type: "string", description: "Botanika, VermeFree ou Revita Derma (pode omitir se você só atende uma)." } } as const;
+const marcaArg = { marca: { type: "string", description: "Botanika, VermeFree, Revita Derma ou Shoty (pode omitir se você só atende uma)." } } as const;
 
 const period = (a: Args, tz: string) => {
   const de = str(a, "de");

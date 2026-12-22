@@ -106,6 +106,20 @@ model Brand {
   whatsappInstance          String? // M2.2 (D-WHATSAPP): instância da Evolution (n8n) que manda os avisos; null = só portal e e-mail
   nfTakerDocument           String? // D-NF: CNPJ do tomador da nota fiscal da creator
   legalName                 String? // razão social (recibo de pessoa física, D-PFRECEIPT)
+  /// D-BRANDSETUP: decisões que faltam para a marca aceitar creators (`src/domain/brand-setup.ts`). Com qualquer uma, o
+  /// banco recusa creator nova (trava "Creator_brand_setup"). Vazio = marca aberta.
+  setupPending              String[]            @default([])
+  /// D-SHOTY: pré-lançamento, prazo do produto na mão, meta de creators e perfil procurado (tela "Configurar").
+  launchOn                  DateTime?           @db.Date
+  productDueOn              DateTime?           @db.Date
+  creatorGoal               Int?
+  creatorProfile            String?
+  /// Tipos de creator que a marca aceita; vazio = todos.
+  creatorKinds              CreatorCategory[]   @default([])
+  /// Porta de entrada fora do Creator Club (bio da Shoty): /inscricao/<marca> leva para lá e não grava cadastro aqui.
+  intakeUrl                 String?
+  /// D-GOALKIT vale nesta marca? false = sem produto extra por meta até a marca decidir.
+  goalKits                  Boolean             @default(true)
   legacyId                  String?             @unique
   /// D-ARCHIVE: marca arquivada some de todas as telas (nada é apagado).
   archivedAt                DateTime?

@@ -216,6 +216,17 @@ export function DecisionForms(p: Person & { hasLogin: boolean; email: string | n
   );
 }
 
+/** D-BRANDSETUP: marca em preparação só recusa; aprovar espera as regras. */
+export function InSetup(p: Person & { applicationId: string }) {
+  const refused = useCallback(() => {}, []);
+  return (
+    <>
+      <p className="text-sm">Aprovar ainda não está liberado: a {p.brand} está em preparação. <Link prefetch={false} href="/admin/configurar" className={ui.link}>Ver o que falta</Link></p>
+      <RejectForm applicationId={p.applicationId} name={p.name} phone={p.phone} brand={p.brand} onDone={refused} />
+    </>
+  );
+}
+
 /** D-REOPENAPP: recusada por engano volta para Pendentes (a Gestão decide de novo). */
 export function ReopenButton({ applicationId }: { applicationId: string }) {
   const [state, action, pending] = useActionState(reopenAction, undefined);

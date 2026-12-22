@@ -23,7 +23,7 @@ async function one(prisma: PrismaClient, actor: Actor, m: Rpc) {
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "creator-club", version: "1.0.0" },
         instructions:
-          "Creator Club da Alliance (Botanika, VermeFree, Revita Derma). Só leitura, com a visão de quem entrou. Valores em reais; vendas contam pela data do pagamento. Responda em português do Brasil.",
+          "Creator Club da Alliance (Botanika, VermeFree, Revita Derma, Shoty). Só leitura, com a visão de quem entrou. Valores em reais; vendas contam pela data do pagamento. Responda em português do Brasil.",
       });
     }
     case "ping":

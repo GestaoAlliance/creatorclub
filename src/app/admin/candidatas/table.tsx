@@ -35,6 +35,8 @@ export type CandidateRow = {
   priority: { level: "ALTA" | "MEDIA" | "BAIXA" | "REPETIDA"; label: string; reasons: string };
   days: number;
   canDecide: boolean;
+  /** D-BRANDSETUP: marca em preparação não aprova; recusar continua. */
+  inSetup: boolean;
   brandName: string;
   /** D-AUTENTIQUE2: selo do contrato (null = marca sem Autentique) e se já dá para aprovar. */
   contract: { label: string; tone: "neutral" | "sky" | "amber" | "green" | "red" } | null;
@@ -136,7 +138,7 @@ function Actions({ c, onApprove, onReject }: { c: CandidateRow; onApprove: () =>
   if (!c.canDecide) return null;
   return (
     <span className="flex items-center justify-end gap-1.5">
-      {c.approvable ? (
+      {c.inSetup ? null : c.approvable ? (
         <button type="button" onClick={(e) => { e.stopPropagation(); onApprove(); }} className={ui.btnSm}>Aprovar</button>
       ) : (
         <button type="button" onClick={(e) => { e.stopPropagation(); onApprove(); }} className={ui.ghostSm} title="Aprovar libera depois que ela assinar o contrato">Ver contrato</button>
@@ -283,7 +285,7 @@ function CandidatePanel({ c, mode, onMode, onClose, onPrev, onNext, pending }: {
           <footer className="flex items-center gap-2 border-t border-stone-200/70 p-3 dark:border-white/10">
             <span className="flex-1 text-[11px] leading-tight text-stone-500">Ao concluir, abre a próxima da fila.</span>
             <button type="button" onClick={() => onMode("reject")} className={ui.ghostSm}><X className="size-3.5" /> Recusar</button>
-            <button type="button" onClick={() => body.current?.querySelector("form input[name=coupon]")?.scrollIntoView({ block: "center", behavior: "smooth" })} className={ui.btnSm}>{c.approvable ? "Aprovar" : "Ver contrato"}</button>
+            {!c.inSetup && <button type="button" onClick={() => body.current?.querySelector("form input[name=coupon]")?.scrollIntoView({ block: "center", behavior: "smooth" })} className={ui.btnSm}>{c.approvable ? "Aprovar" : "Ver contrato"}</button>}
           </footer>
         )}
         {c.creatorId && (

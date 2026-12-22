@@ -189,14 +189,16 @@ export async function listProspects(prisma: PrismaClient, actor: Actor | null, b
 export async function myProspectMessages(prisma: PrismaClient, actor: Actor | null, brandId: string, origin: string) {
   const a = access(actor, brandId);
   const [brand, user, link] = await Promise.all([
-    prisma.brand.findUniqueOrThrow({ where: { id: brandId }, select: { slug: true, name: true, defaultCommissionBps: true, defaultDiscountBps: true, prospectFirstMessage: true, prospectProposalMessage: true } }),
+    prisma.brand.findUniqueOrThrow({ where: { id: brandId }, select: { slug: true, name: true, defaultCommissionBps: true, defaultDiscountBps: true, prospectFirstMessage: true, prospectProposalMessage: true, setupPending: true, intakeUrl: true } }),
     prisma.user.findUniqueOrThrow({ where: { id: a.userId }, select: { name: true, email: true } }),
     prisma.hunterLink.findUnique({ where: { brandId_userId: { brandId, userId: a.userId } }, select: { code: true } }),
   ]);
   return {
     ...prospectMessages(brand),
-    vars: { me: user.name ?? user.email, brand: brand.name, link: link ? hunterUrl(origin, link.code, brand.slug) : `${origin}/inscricao/${brand.slug}`, discountBps: brand.defaultDiscountBps, commissionBps: brand.defaultCommissionBps },
+    vars: { me: user.name ?? user.email, brand: brand.name, link: brand.intakeUrl ? brand.intakeUrl : link ? hunterUrl(origin, link.code, brand.slug) : `${origin}/inscricao/${brand.slug}`, discountBps: brand.defaultDiscountBps, commissionBps: brand.defaultCommissionBps },
     canEdit: a.all,
+    /** D-BRANDSETUP: sem comissão e desconto definidos, a proposta pronta sairia com número que ninguém decidiu. */
+    inSetup: brand.setupPending.length > 0,
   };
 }
 

@@ -6,8 +6,11 @@ import { Msg } from "@/components/ui/msg";
 import { ui } from "@/components/ui/styles";
 import { createApplicationAction } from "../actions";
 
+const KINDS = [["INFLUENCER", "Influencer"], ["UGC", "UGC"], ["PRESCRITOR", "Prescritor"]] as const;
+
 /** Formulário da "Nova candidata" (M4.1): o essencial para aprovar depois; o resto ela completa no portal. */
-export function NewApplicationForm() {
+export function NewApplicationForm({ kinds = [] }: { /** Tipos que a marca aceita; vazio = todos. */ kinds?: readonly string[] }) {
+  const shown = KINDS.filter(([k]) => kinds.length === 0 || kinds.includes(k));
   const [state, action, pending] = useActionState(createApplicationAction, undefined);
   return (
     <form action={action} className="grid gap-3 sm:grid-cols-2">
@@ -37,10 +40,8 @@ export function NewApplicationForm() {
       </label>
       <label className={ui.label}>
         Tipo
-        <select name="category" defaultValue="INFLUENCER" className={ui.input}>
-          <option value="INFLUENCER">Influencer</option>
-          <option value="UGC">UGC</option>
-          <option value="PRESCRITOR">Prescritor</option>
+        <select name="category" defaultValue={shown[0]?.[0]} className={ui.input}>
+          {shown.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
         </select>
       </label>
       <label className={ui.label}>
