@@ -324,6 +324,17 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-443 — 2026-12-28 — Contratos da Botanika voltam para a conta creators.botanikabrasil (D-AUTENTIQUEKEYCHECK)
+
+- Fátima: contratos da Botanika criados por vermefree@gmail.com (Vanessa), e não pela conta de Creators; ela não via
+  os contratos. Causa: em 29/10 (CP-239) as chaves foram guardadas em `AUTENTIQUE_TOKENS` sem conferir a conta; a da
+  Botanika era da conta vermefree@gmail.com. Em 14/12 só a VermeFree foi corrigida. O código de envio usa só a chave
+  da própria marca (conferido em `sendCreatorContract`).
+- Feito: chave da conta creators.botanikabrasil@gmail.com (conferida pela API, `me`) em `AUTENTIQUE_TOKEN_BOTANIKA`
+  (Vercel, só produção), que vale antes do JSON; produção publicada de novo. Nada no repositório.
+- Falta: reenviar os contratos da Botanika que estão sem assinar na conta antiga (o sistema não vê mais a assinatura
+  deles) e corrigir o e-mail da Uislane (studioadorno@gmail.com não existe), com o OK do responsável.
+
 ### CP-442 — 2026-12-22 — Ordem nova: contrato → onboarding → plataforma (D-ONBOARDFIRST; aguarda OK)
 
 - Pedido do responsável (muda o CP-441): a creator aprovada primeiro assina o contrato, depois faz o onboarding com a equipe e
