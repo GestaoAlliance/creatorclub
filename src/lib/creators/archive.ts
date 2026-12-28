@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import type { Actor } from "@/lib/auth/actor";
 import { can } from "@/lib/auth/permissions";
+import { combinesWithFor } from "@/lib/coupons/combines";
 import { DISCOUNT_BY_CODE_QUERY, DISCOUNT_UPDATE_MUTATION } from "@/lib/coupons/discount";
 import { ShopifyError } from "@/lib/shopify/client";
 import { defaultClientFactory, type ClientFactory } from "@/lib/shopify/jobs";
@@ -38,13 +39,14 @@ export async function setCouponsEnd(prisma: PrismaClient, brandId: string, coupo
   if (coupons.length === 0) return;
   try {
     const client = await clientFor(prisma, brandId);
+    const combinesWith = await combinesWithFor(prisma, brandId);
     for (const c of coupons) {
       let id = c.shopifyId?.startsWith("gid://shopify/DiscountCodeNode/") ? c.shopifyId : null;
       if (!id) id = (await client.graphql<ByCode>(DISCOUNT_BY_CODE_QUERY, { code: c.code })).codeDiscountNodeByCode?.id ?? null;
       if (!id) continue; // não existe mais na loja: nada a encerrar
       const res = await client.graphql<UpdateResult>(DISCOUNT_UPDATE_MUTATION, {
         id,
-        input: { endsAt: endsAt?.toISOString() ?? null, combinesWith: { orderDiscounts: true, productDiscounts: true, shippingDiscounts: true } },
+        input: { endsAt: endsAt?.toISOString() ?? null, combinesWith },
       });
       const { codeDiscountNode, userErrors } = res.discountCodeBasicUpdate;
       if (userErrors.length || !codeDiscountNode) throw new ArchiveError(`A Shopify recusou o cupom ${c.code}: ${userErrors.map((e) => e.message).join("; ") || "sem resposta"}`);

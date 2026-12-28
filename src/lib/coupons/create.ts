@@ -1,14 +1,15 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { assertBps, validateNewCouponCode } from "@/domain";
+import { assertBps, type creatorCouponCombinesWith, validateNewCouponCode } from "@/domain";
 import type { Actor } from "@/lib/auth/actor";
 import { can } from "@/lib/auth/permissions";
+import { combinesWithFor } from "@/lib/coupons/combines";
 import { ShopifyError } from "@/lib/shopify/client";
 import { defaultClientFactory, type ClientFactory } from "@/lib/shopify/jobs";
 
 /**
  * Cupom criado pelo sistema na Shopify (D-COUPONCREATE), a partir da ficha da creator. Quem edita creators escolhe o
  * código (letras e números, até 20) e o desconto; o sistema cria o cupom na Shopify (todos os produtos, qualquer cliente,
- * combinável com pedido, produto e frete) e, só depois do OK da Shopify, grava o cupom de creator já ligado a ela.
+ * soma conforme a marca, D-COUPONSTACK) e, só depois do OK da Shopify, grava o cupom de creator já ligado a ela.
  * Contrato de permuta (UGC, sem comissão) sem taxa vigente ganha taxa 0%: as vendas aparecem, sem comissão.
  */
 
@@ -23,15 +24,14 @@ export const COUPON_CREATE_MUTATION = `mutation CreateCreatorCoupon($input: Disc
 
 type CreateResult = { discountCodeBasicCreate: { codeDiscountNode: { id: string } | null; userErrors: { field: string[] | null; code: string | null; message: string }[] } };
 
-export function couponInput(code: string, discountBps: number, startsAt: Date) {
+export function couponInput(code: string, discountBps: number, startsAt: Date, combinesWith: ReturnType<typeof creatorCouponCombinesWith>) {
   return {
     title: `Creator Club — ${code}`,
     code,
     startsAt: startsAt.toISOString(),
     context: { all: "ALL" },
     customerGets: { value: { percentage: discountBps / 10_000 }, items: { all: true } },
-    // Regra do projeto: todo cupom gravado na Shopify combina com descontos de pedido, produto e frete.
-    combinesWith: { orderDiscounts: true, productDiscounts: true, shippingDiscounts: true },
+    combinesWith,
   };
 }
 
@@ -49,7 +49,7 @@ export async function createDiscountInShopify(
 ): Promise<string> {
   try {
     const client = await clientFor(prisma, brandId);
-    const res = await client.graphql<CreateResult>(COUPON_CREATE_MUTATION, { input: couponInput(code, discountBps, now) });
+    const res = await client.graphql<CreateResult>(COUPON_CREATE_MUTATION, { input: couponInput(code, discountBps, now, await combinesWithFor(prisma, brandId)) });
     const { codeDiscountNode, userErrors } = res.discountCodeBasicCreate;
     if (userErrors.length || !codeDiscountNode) {
       const taken = userErrors.some((e) => /unique|taken|já/i.test(e.message));

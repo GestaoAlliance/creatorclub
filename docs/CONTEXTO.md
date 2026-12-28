@@ -21,7 +21,8 @@ Shopify da marca, acompanha as próprias vendas, acumula comissão e pede saque 
 - Comissão sobre o valor dos produtos (sem frete), só pedidos pagos; pedido com dois cupons de creator
   conta para um só; comissão (interna) e desconto do cupom (Shopify) são campos separados e editáveis por pessoa.
 - Cupom novo: só letras, até 8 caracteres, escolhido no formulário; UGC puro não tem cupom.
-- Todo cupom no Shopify com `combinesWith` ligado (senão quebra em kits com desconto automático).
+- Todo cupom no Shopify com `combinesWith` de produto e frete ligado (senão quebra em kits com desconto automático); o de
+  pedido fica desligado na Botanika (D-COUPONSTACK).
 - Saque: janela dia 10 a 15, mínimo R$ 500, NF obrigatória, saque parcial permitido; o Pagamento marca pago
   sem precisar anexar comprovante.
 - Alertas: 15 dias sem venda (alerta), 30 (contato), 60 (desativar cupom — automático ou só alerta: D-60D).

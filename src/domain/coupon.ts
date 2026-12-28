@@ -54,3 +54,12 @@ export function suggestOwner<T extends { id: string; name: string; instagram?: s
   const top = scored.filter((y) => y.s === best);
   return top.length === 1 ? top[0]!.x : null;
 }
+
+/**
+ * Com o que o cupom de creator soma na Shopify. Todas as marcas: pedido, produto e frete. Botanika (D-COUPONSTACK): soma
+ * com kit e frete, nunca com outro cupom de pedido, porque cupom de creator não soma com cupom de creator e a Shopify
+ * (fora do Plus) não separa esse caso de BOTANIKA/LIVE8.
+ */
+export function creatorCouponCombinesWith(brandSlug: string) {
+  return { orderDiscounts: brandSlug !== "botanika", productDiscounts: true, shippingDiscounts: true };
+}

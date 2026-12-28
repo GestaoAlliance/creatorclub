@@ -324,6 +324,17 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-443 — 2026-12-28 — Botanika: cupom de creator não soma com outro cupom de pedido (D-COUPONSTACK)
+
+- Pedido do Vitor. `creatorCouponCombinesWith` (domínio) e `combinesWithFor` (`src/lib/coupons/combines.ts`) decidem a soma por
+  marca; usados em criar cupom, mudar desconto, arquivar/desarquivar e encerrar/reabrir parceria. Outras marcas iguais.
+- Na Shopify da Botanika, 14 cupons de creators que ainda somavam foram ajustados direto (os 12 do Creator Club, ORTOP e
+  JOELHO5). Percentual, prazo e kits não mudaram.
+- Limite: creator + BOTANIKA/LIVE8/RECOMPRAML não soma (exige Shopify Plus); o checkout aplica só um. Se ficar o da campanha,
+  o pedido não leva o código da creator.
+- Sem migração. Testes: typecheck, unitários (464), integração (433; migrações aplicadas por psql, sem o motor do Prisma).
+  Próxima tarefa da fila: a mesma.
+
 ### CP-442 — 2026-12-22 — Ordem nova: contrato → onboarding → plataforma (D-ONBOARDFIRST; aguarda OK)
 
 - Pedido do responsável (muda o CP-441): a creator aprovada primeiro assina o contrato, depois faz o onboarding com a equipe e

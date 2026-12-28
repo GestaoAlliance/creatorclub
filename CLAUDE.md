@@ -64,7 +64,8 @@ Onboarding de novas creators, Hunter, UGC, alertas e Autentique vêm depois.
 - Nenhuma tela consulta o Shopify. Shopify só por webhook, reconciliação, carga histórica e ações de cupom.
 - Webhook: valida HMAC, grava evento + tarefa na fila do Postgres na mesma transação, depois responde 200.
   Nada roda "depois da resposta".
-- Todo cupom gravado no Shopify (criar ou editar) leva `combinesWith` com order/product/shipping = true.
+- Todo cupom gravado no Shopify (criar ou editar) leva `combinesWith` de `combinesWithFor`: product/shipping = true sempre;
+  order = true, menos na Botanika (D-COUPONSTACK: cupom de creator não soma com outro cupom de pedido).
 - Login por convite ou pelo cadastro do site, que cria a conta com senha e espera a aprovação da Ana (D-SIGNUPACCOUNT);
   não existe "reivindicar cupom". "Entrar como" fora do escopo; exceção: super admin vê o portal
   de uma creator só para leitura (D-VIEWAS).
