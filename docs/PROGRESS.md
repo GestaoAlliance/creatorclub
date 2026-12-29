@@ -333,7 +333,8 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 - Feito: chave da conta creators.botanikabrasil@gmail.com (conferida pela API, `me`) em `AUTENTIQUE_TOKEN_BOTANIKA`
   (Vercel, só produção), que vale antes do JSON; produção publicada de novo. Nada no repositório.
 - Falta: reenviar os contratos da Botanika que estão sem assinar na conta antiga (o sistema não vê mais a assinatura
-  deles) e corrigir o e-mail da Uislane (studioadorno@gmail.com não existe), com o OK do responsável.
+  deles) e corrigir o e-mail da Uislane (studioadorno@gmail.com não existe): a Fátima reenvia pela tela.
+- Revita: conferido que sai o contrato v3 de 23/11 (10%, sem Alelo); Fátima mandou manter (D-REVITAKEEP).
 
 ### CP-442 — 2026-12-22 — Ordem nova: contrato → onboarding → plataforma (D-ONBOARDFIRST; aguarda OK)
 
