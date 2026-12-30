@@ -2,6 +2,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { assertBps } from "@/domain";
 import type { Actor } from "@/lib/auth/actor";
 import { can } from "@/lib/auth/permissions";
+import { combinesWithFor } from "@/lib/coupons/combines";
 import { ShopifyError } from "@/lib/shopify/client";
 import { defaultClientFactory, type ClientFactory } from "@/lib/shopify/jobs";
 import { validCouponDiscount } from "./create";
@@ -72,8 +73,7 @@ export async function changeCouponDiscount(
       id: nodeId,
       input: {
         customerGets: { value: { percentage: input.discountBps / 10_000 } },
-        // Regra do projeto: todo cupom gravado na Shopify combina com descontos de pedido, produto e frete.
-        combinesWith: { orderDiscounts: true, productDiscounts: true, shippingDiscounts: true },
+        combinesWith: await combinesWithFor(prisma, creator.brandId),
       },
     });
     const { codeDiscountNode, userErrors } = res.discountCodeBasicUpdate;

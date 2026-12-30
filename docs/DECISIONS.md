@@ -7,6 +7,7 @@
 
 | ID | Data | Decisão | Quem |
 | --- | --- | --- | --- |
+| D-COUPONSTACK | 2026-12-28 | **Botanika: cupom de creator soma com kit e frete e não soma com outro cupom de creator.** Regra do Vitor: "O único que acumula é o de Creators, que acumula com tudo MAS não acumula entre si", mantendo BOTANIKA e LIVE8 somando com kit. A Shopify fora do Plus tem um só botão "soma com desconto de pedido" por cupom, então não dá para somar com BOTANIKA/LIVE8/RECOMPRAML sem somar entre creators: fica desligado (`orderDiscounts: false`) em criar, mudar desconto, encerrar e reabrir. Outras marcas: sem mudança (tudo ligado). Muda, só na Botanika, o "combina com descontos de pedido" de D-COUPONCREATE e D-RATEDISCOUNT. | Vitor |
 | D-SCOPE | 2026-10-09 | Lançamento 1 atende só creators **já ativas** da Botanika (portal, saldo correto, saque). Onboarding de novas vem no L2. | Pedro |
 | D-SEP | 2026-10-09 | Sistema **separado** do AllianceOS; compartilha dados com ele depois, por eventos. | Pedro |
 | D-CONTRACT | 2026-10-09 | Até o Autentique entrar, contrato marcado à mão na pipeline com o **PDF assinado anexado**. | Pedro |
