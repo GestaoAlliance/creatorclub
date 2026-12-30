@@ -14,7 +14,7 @@ import type { Fetcher } from "@/lib/autentique/client";
 /**
  * Candidatas dos formulários Hunter (D-ONBOARD) e de Captação (D-CAPTACAO). O script do Google Forms manda cada
  * resposta para `/api/forms/[marca]/hunter` ou `/api/forms/[marca]/captacao`; a resposta vira uma candidata "Nova". A equipe (quem edita creators: Gestão e super
- * admin) aprova, com cupom, tipo, taxa e desconto (padrão 15% e 5%, editáveis), ou recusa. Aprovar cria, numa
+ * admin) aprova, com cupom, tipo, taxa e desconto (padrão da marca, editáveis; D-NEWRATE10: 10% para novas), ou recusa. Aprovar cria, numa
  * transação: conta (ou reaproveita pelo e-mail), creator ativa, cupom de creator, dona e taxa já confirmadas e o
  * saque liberado (creator nova não tem pagamentos antigos a abater). O convite do portal sai logo depois.
  */
@@ -250,7 +250,7 @@ export async function listApplications(prisma: PrismaClient, actor: Actor | null
         id: r.id,
         brandId: r.brandId,
         brandName: r.brand.name,
-        /** Padrão da marca para a aprovação (VermeFree 10%, Botanika 15%). */
+        /** Padrão da marca para a aprovação (D-NEWRATE10: 10% em todas as marcas desde 2026-12-30). */
         defaultRateBps: r.brand.defaultCommissionBps,
         defaultDiscountBps: r.brand.defaultDiscountBps,
         /** D-BRANDSETUP: marca em preparação não aprova (a tela explica o que falta). */

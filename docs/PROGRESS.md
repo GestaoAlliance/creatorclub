@@ -324,6 +324,19 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
+### CP-444 — 2026-12-30 — Novas influencers com 10% em todas as marcas (D-NEWRATE10; aguarda OK)
+
+- Vitor (áudio de 2026-12-29): influencers novas com 10% em vez de 15%, em todas as marcas. Respostas do responsável:
+  vale para quem for aprovada a partir de agora; quem já foi aprovada (ativas e as que esperam assinar) mantém a taxa;
+  o contrato mostra a taxa da ficha de cada uma.
+- Migração `20261230090000_new_influencer_rate`: padrão da aprovação (`Brand.defaultCommissionBps`) = 10% em todas as
+  marcas, com AuditLog `brand.default_rate`; textos de Influencer cuja última versão tem "15% (quinze por cento)"
+  ganham versão nova com `{{COMISSAO_EXTENSO}}` (Botanika CPF e CNPJ; VermeFree e Revita já diziam 10%). Distrato,
+  Prescritor e UGC não mudam.
+- Campo novo `{{COMISSAO_EXTENSO}}` ("10% (dez por cento)") em `src/domain/contract-text.ts`. Teste
+  `test/contract-rate-spelled.test.ts`; migração testada num banco local com textos de exemplo.
+- Atenção: o padrão também preenche a taxa na aprovação de Prescritor (editável na hora de aprovar).
+
 ### CP-443 — 2026-12-28 — Contratos da Botanika voltam para a conta creators.botanikabrasil (D-AUTENTIQUEKEYCHECK)
 
 - Fátima: contratos da Botanika criados por vermefree@gmail.com (Vanessa), e não pela conta de Creators; ela não via

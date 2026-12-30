@@ -81,6 +81,7 @@ export const CONTRACT_FIELDS = {
   CUPOM: "código do cupom",
   DESCONTO: "desconto do cupom (ex.: 5%)",
   COMISSAO: "comissão (ex.: 15%)",
+  COMISSAO_EXTENSO: "comissão com extenso (ex.: 10% (dez por cento))",
   MINIMO: "mínimo de vendas para liberar a comissão",
   KIT: "faixas do kit mensal, uma por linha",
   MESES: "prazo do contrato (ex.: 6 (seis) meses)",
@@ -125,6 +126,20 @@ export type ContractData = {
 const WORDS = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze"];
 const spelled = (n: number) => (WORDS[n] ? `${String(n).padStart(2, "0")} (${WORDS[n]})` : String(n));
 const pct = (bps: number) => `${(bps / 100).toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}%`;
+const UNITS = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze", "treze", "quatorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove"];
+const TENS = ["", "", "vinte", "trinta", "quarenta", "cinquenta", "sessenta", "setenta", "oitenta", "noventa"];
+/** Porcentagem inteira por extenso (0 a 100); fora disso, sem extenso. */
+function percentWords(n: number): string | null {
+  if (!Number.isInteger(n) || n < 0 || n > 100) return null;
+  if (n === 100) return "cem";
+  if (n < 20) return UNITS[n]!;
+  return n % 10 === 0 ? TENS[n / 10]! : `${TENS[Math.floor(n / 10)]} e ${UNITS[n % 10]}`;
+}
+/** D-NEWRATE10: "10% (dez por cento)", com a taxa da ficha. */
+export function pctSpelled(bps: number): string {
+  const words = percentWords(bps / 100);
+  return words ? `${pct(bps)} (${words} por cento)` : pct(bps);
+}
 const money = (cents: number) => formatBRL(cents).replace(/ /g, " ");
 export const formatCpf = (d: string) => d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
 export const formatCnpj = (d: string) => d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
@@ -169,6 +184,7 @@ function values(d: ContractData): Record<ContractField, string> {
     CUPOM: d.coupon ?? "(a definir)",
     DESCONTO: d.discountBps != null ? pct(d.discountBps) : "(a definir)",
     COMISSAO: d.rateBps != null ? pct(d.rateBps) : "(a definir)",
+    COMISSAO_EXTENSO: d.rateBps != null ? pctSpelled(d.rateBps) : "(a definir)",
     MINIMO: d.releaseMinCents != null ? money(d.releaseMinCents) : "(sem comissão)",
     KIT: kitText(d.kitTiers, d.brandSlug),
     MESES: `${spelled(d.months)} meses`,
