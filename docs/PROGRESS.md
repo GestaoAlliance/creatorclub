@@ -324,7 +324,7 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 
 ## Checkpoints (mais recente primeiro)
 
-### CP-443 — 2026-12-28 — Botanika: cupom de creator não soma com outro cupom de pedido (D-COUPONSTACK)
+### CP-445 — 2026-12-28 — Botanika: cupom de creator não soma com outro cupom de pedido (D-COUPONSTACK)
 
 - Pedido do Vitor. `creatorCouponCombinesWith` (domínio) e `combinesWithFor` (`src/lib/coupons/combines.ts`) decidem a soma por
   marca; usados em criar cupom, mudar desconto, arquivar/desarquivar e encerrar/reabrir parceria. Outras marcas iguais.
@@ -333,7 +333,32 @@ Detalhe de cada uma no plano: https://claude.ai/code/artifact/903360ba-744d-409e
 - Limite: creator + BOTANIKA/LIVE8/RECOMPRAML não soma (exige Shopify Plus); o checkout aplica só um. Se ficar o da campanha,
   o pedido não leva o código da creator.
 - Sem migração. Testes: typecheck, unitários (464), integração (433; migrações aplicadas por psql, sem o motor do Prisma).
-  Próxima tarefa da fila: a mesma.
+  Próxima tarefa da fila: a mesma. Renumerado de CP-443 para CP-445 ao trazer a main (CP-443 e CP-444 já existiam).
+
+### CP-444 — 2026-12-30 — Novas influencers com 10% em todas as marcas (D-NEWRATE10; aguarda OK)
+
+- Vitor (áudio de 2026-12-29): influencers novas com 10% em vez de 15%, em todas as marcas. Respostas do responsável:
+  vale para quem for aprovada a partir de agora; quem já foi aprovada (ativas e as que esperam assinar) mantém a taxa;
+  o contrato mostra a taxa da ficha de cada uma.
+- Migração `20261230090000_new_influencer_rate`: padrão da aprovação (`Brand.defaultCommissionBps`) = 10% em todas as
+  marcas, com AuditLog `brand.default_rate`; textos de Influencer cuja última versão tem "15% (quinze por cento)"
+  ganham versão nova com `{{COMISSAO_EXTENSO}}` (Botanika CPF e CNPJ; VermeFree e Revita já diziam 10%). Distrato,
+  Prescritor e UGC não mudam.
+- Campo novo `{{COMISSAO_EXTENSO}}` ("10% (dez por cento)") em `src/domain/contract-text.ts`. Teste
+  `test/contract-rate-spelled.test.ts`; migração testada num banco local com textos de exemplo.
+- Atenção: o padrão também preenche a taxa na aprovação de Prescritor (editável na hora de aprovar).
+
+### CP-443 — 2026-12-28 — Contratos da Botanika voltam para a conta creators.botanikabrasil (D-AUTENTIQUEKEYCHECK)
+
+- Fátima: contratos da Botanika criados por vermefree@gmail.com (Vanessa), e não pela conta de Creators; ela não via
+  os contratos. Causa: em 29/10 (CP-239) as chaves foram guardadas em `AUTENTIQUE_TOKENS` sem conferir a conta; a da
+  Botanika era da conta vermefree@gmail.com. Em 14/12 só a VermeFree foi corrigida. O código de envio usa só a chave
+  da própria marca (conferido em `sendCreatorContract`).
+- Feito: chave da conta creators.botanikabrasil@gmail.com (conferida pela API, `me`) em `AUTENTIQUE_TOKEN_BOTANIKA`
+  (Vercel, só produção), que vale antes do JSON; produção publicada de novo. Nada no repositório.
+- Falta: reenviar os contratos da Botanika que estão sem assinar na conta antiga (o sistema não vê mais a assinatura
+  deles) e corrigir o e-mail da Uislane (studioadorno@gmail.com não existe): a Fátima reenvia pela tela.
+- Revita: conferido que sai o contrato v3 de 23/11 (10%, sem Alelo); Fátima mandou manter (D-REVITAKEEP).
 
 ### CP-442 — 2026-12-22 — Ordem nova: contrato → onboarding → plataforma (D-ONBOARDFIRST; aguarda OK)
 
